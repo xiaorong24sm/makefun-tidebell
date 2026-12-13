@@ -1,20 +1,19 @@
 import { SPECIES, RARITY, ORDERS, GEAR, SPOTS, PHASES, MEDALS } from './data.js';
-
+const { max, min } = Math;
 export function makeRng(seed) {
   let s = (seed >>> 0) || 1;
   const next = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
   next.range = (a, b) => a + next() * (b - a);
   next.int = (a, b) => Math.floor(next.range(a, b + 1));
-  next.pick = (arr) => arr[Math.floor(next() * arr.length)];
   return next;
 }
-
 export const FX = { swift:{reel:1.25,tension:1.05}, sonar:{ring:1.35}, sage:{green:86},
   anchor:{surge:0.94,run:0.85}, crit:{crit:2,combo:2}, deep:{deep:1}, bane:{fatigue:10},
   brass:{}, echo:{reveal:2}, lull:{calm:1}, tide:{drift:1.8,pulse:2},
   glow:{night:1}, honey:{curious:1}, blood:{bold:1}, still:{shy:1},
   luck:{luck:1,size:0.25}, feast:{size:0.5}, charm:{charm:1} };
-export const revealRate = (bellFx, power = 1) => 1 / (5.5 * power * (fxMods(bellFx).reveal || 1));
+Object.setPrototypeOf(FX, null);
+export const revealRate = (bellFx, power = 1) => 1 / (5.5 * (power || 1) * (fxMods(bellFx).reveal || 1));
 export const calmRadius = (behavior, bellFx) =>
   (behavior === 'shy' ? 125 : 78) * (fxMods(bellFx).calm ? 1.55 : 1);
 export function ringReaction(behavior, dist, bellFx, baitFx) {
@@ -29,10 +28,9 @@ export const driftVx = (vx, bellFx, tideT = 0) => {
 export const fxMods = (fx) => FX[fx] || {};
 export const gearFx = (id) => (GEAR.find(g => g.id === id) || {}).fx || '';
 export function rollWeight(sp, rng, bias = 0) {
-  const t = Math.pow(rng(), Math.max(0.7, 1.6 - bias));
+  const t = Math.pow(rng(), max(0.7, 1.6 - (bias || 0)));
   return +(sp.kg[0] + (sp.kg[1] - sp.kg[0]) * t).toFixed(2);
 }
-
 export const GRADES = [
   { id: 'S', label: 'S', name: 'Small', mult: 1.00, icon: 'fish' },
   { id: 'M', label: 'M', name: 'Medium', mult: 1.05, icon: 'fish' },
@@ -41,22 +39,21 @@ export const GRADES = [
 ];
 export function gradeOf(sp, kg) {
   const span = sp.kg[1] - sp.kg[0];
-  const p = span > 0 ? Math.max(0, Math.min(1, (kg - sp.kg[0]) / span + 1e-9)) : 0;
+  const p = span > 0 ? max(0, min(1, (kg - sp.kg[0]) / span + 1e-9)) : 0;
   return p >= 0.88 ? GRADES[3] : p >= 0.65 ? GRADES[2] : p >= 0.35 ? GRADES[1] : GRADES[0];
 }
 export function catchValue(sp, kg, mul = 1) {
   const mid = (sp.kg[0] + sp.kg[1]) / 2;
-  return Math.max(3, Math.round(RARITY[sp.rarity].base * (0.55 + 0.75 * (kg / mid)) * gradeOf(sp, kg).mult * mul));
+  return max(3, Math.round(RARITY[sp.rarity].base * (0.55 + 0.75 * ((+kg || sp.kg[0]) / mid)) * gradeOf(sp, kg).mult * (mul > 0 ? mul : 1)));
 }
-
 export const TIDE_FACTOR = [0.80, 0.55, 1.00, 1.15];
 export function currentAt(spotIdx, phaseIdx, bellPower = 1, baitPower = 1) {
-  const spot = SPOTS[Math.max(0, Math.min(SPOTS.length - 1, spotIdx | 0))];
+  const spot = SPOTS[max(0, min(SPOTS.length - 1, spotIdx | 0))];
   const phase = ((phaseIdx | 0) % 4 + 4) % 4;
   const [dir, strength] = spot.cur;
   const flow = strength * TIDE_FACTOR[phase];
-  const vx = dir * flow * 46 / (0.75 + 0.25 * Math.max(0.2, bellPower));
-  const fishVx = dir * flow * 46 * 0.38 / (0.80 + 0.20 * Math.max(0.2, baitPower));
+  const vx = dir * flow * 46 / (0.75 + 0.25 * max(0.2, bellPower || 1));
+  const fishVx = dir * flow * 46 * 0.38 / (0.80 + 0.20 * max(0.2, baitPower || 1));
   const label = flow < 0.35 ? 'gentle' : flow < 0.65 ? 'moderate' : 'strong';
   return { dir, strength, flow, vx, fishVx, label, arrow: dir > 0 ? '\u2192' : '\u2190' };
 }
@@ -68,15 +65,14 @@ export function tideForecast(spotIdx, phaseIdx) {
     current: currentAt(spotIdx, phase), nextCurrent: currentAt(spotIdx, next) };
 }
 export function applyDrift(x, y, vx, dt, bounds) {
-  return { x: Math.max(bounds.x0, Math.min(bounds.x1, x + vx * dt)),
-           y: Math.max(bounds.y0, Math.min(bounds.y1, y)) };
+  return { x: max(bounds.x0, min(bounds.x1, x + vx * dt)), y: max(bounds.y0, min(bounds.y1, y)) };
 }
 export const ringHits = (dist, r, max) => dist <= max && Math.abs(dist - r) < 34;
 export const canBite = (mode, panel, paused) => mode === 'lure' && !panel && !paused;
-
 export function pickSpecies(spotIdx, phaseIdx, baitPower, rng, opts = {}) {
+  spotIdx = max(0, min(7, spotIdx | 0)); baitPower = max(0.2, min(3, baitPower || 1)); opts = opts || {};
   const pool = SPECIES.map((sp, i) => ({ sp, i })).filter(({ sp }) => sp.spot === spotIdx);
-  const legMult = 1 + 0.10 * Math.max(0, baitPower - 1);
+  const legMult = 1 + 0.10 * max(0, baitPower - 1);
   let total = 0, spill = 0;
   const weights = pool.map(({ sp, i }) => {
     let w = RARITY[sp.rarity].weight;
@@ -103,9 +99,8 @@ export function pickSpecies(spotIdx, phaseIdx, baitPower, rng, opts = {}) {
   for (let k = 0; k < pool.length; k++) { r -= weights[k]; if (r <= 0) return pool[k].i; }
   return pool[pool.length - 1].i;
 }
-
 export function ensureVariety(indices, spotIdx, phaseIdx) {
-  const out = [...indices];
+  const out = indices.filter(i => SPECIES[i] && SPECIES[i].spot === spotIdx);
   const present = new Set(out);
   if (present.size >= 3) return out;
   const rank = { common: 0, fine: 1, rare: 2, legendary: 3 };
@@ -123,22 +118,22 @@ export function ensureVariety(indices, spotIdx, phaseIdx) {
   }
   return out;
 }
-
 export function newDuel(sp, rodPower, startDist = 1, currentVx = 0, rodFx = '') {
   return {
-    sp, rodPower, m: fxMods(rodFx), dist: startDist, tension: 30, vel: 0, state: 'calm', tState: 0, t: 0, fatigue: 0,
+    sp, rodPower: max(0.2, min(3, rodPower || 1)), m: fxMods(rodFx), dist: max(0.05, min(1.2, startDist || 1)), tension: 30, vel: 0, state: 'calm', tState: 0, t: 0, fatigue: 0,
     calmFor: 1.4, slack: 0, result: null, surgeDir: 1,
     big: false, power: 1, feint: false, feintT: 0, nextBig: false, warns: 0,
-    current: Math.max(-60, Math.min(60, currentVx || 0)),
+    current: max(-60, min(60, currentVx || 0)),
   };
 }
-
 export function stepDuel(d, holding, dt, rng) {
   if (d.result) return d;
+  dt = max(0, min(0.05, dt || 0));
+  if (d.tension >= 100) { d.result = 'snapped'; return d; }
   d.tState += dt;
   d.t = (d.t || 0) + dt;
-  d.feintT = Math.max(0, d.feintT - dt);
-  d.fatigue = Math.max(0, Math.min(1, (d.t - ((d.m && d.m.fatigue) || 15)) / 6));
+  d.feintT = max(0, d.feintT - dt);
+  d.fatigue = max(0, min(1, (d.t - ((d.m && d.m.fatigue) || 15)) / 6));
   const fight = d.sp.fight * (1 - 0.55 * d.fatigue);
   if (d.state === 'calm' && d.tState >= d.calmFor) {
     d.state = 'warn'; d.tState = 0; d.warns++;
@@ -159,7 +154,7 @@ export function stepDuel(d, holding, dt, rng) {
     }
   } else if (d.state === 'surge' && d.tState >= d.surgeFor) {
     d.state = 'calm'; d.tState = 0;
-    d.calmFor = Math.max(0.7, 1.75 - fight * 0.95) * (0.75 + rng() * 0.6);
+    d.calmFor = max(0.7, 1.75 - fight * 0.95) * (0.75 + rng() * 0.6);
   }
   const surging = d.state === 'surge';
   const rodEff = Math.sqrt(d.rodPower);
@@ -176,15 +171,14 @@ export function stepDuel(d, holding, dt, rng) {
   const tau = 0.04 + fight * 0.08;
   d.vel += (target - d.vel) * (1 - Math.exp(-dt / tau));
   d.dist += d.current * dt * 0.00028 * (holding ? 0.35 : 1);
-  d.tension = Math.max(0, Math.min(112, d.tension + d.vel * dt));
-  if (d.tension < 8) { d.slack += dt; } else d.slack = Math.max(0, d.slack - dt * 2);
+  d.tension = max(0, min(112, d.tension + d.vel * dt));
+  if (d.tension < 8) { d.slack += dt; } else d.slack = max(0, d.slack - dt * 2);
   if (d.tension >= 100) d.result = 'snapped';
   else if (d.slack > 1.9) d.result = 'slipped';
   else if (d.dist > 1.25) d.result = 'escaped';
   else if (d.dist <= 0.04) d.result = 'landed';
   return d;
 }
-
 export function medalValue(save, stat) {
   const s = (save && save.stats) || {};
   if (stat === 'caught') return save.totalCaught || 0;
@@ -193,12 +187,13 @@ export function medalValue(save, stat) {
   if (stat === 'gear') return (save.owned || []).length;
   if (stat === 'spots') return (s.visited || []).length;
   if (stat === 'phases') return (s.phases || []).length;
-  if (stat === 'combo') return Math.max(1, s.combo || 1);
+  if (stat === 'combo') return max(1, s.combo || 1);
   return s[stat] || 0;
 }
 export function medalProgress(save, medal) {
-  const raw = Math.max(0, Math.floor(medalValue(save, medal.stat)) || 0);
-  return { value: Math.min(raw, medal.target), raw, target: medal.target, done: raw >= medal.target };
+  if (!medal) return { value: 0, raw: 0, target: 1, done: false };
+  const raw = max(0, Math.floor(medalValue(save, medal.stat)) || 0);
+  return { value: min(raw, medal.target), raw, target: medal.target, done: raw >= medal.target };
 }
 export function awardMedals(save) {
   if (!Array.isArray(save.medals)) save.medals = [];
@@ -227,23 +222,22 @@ export function dailyTide(dateStr, unlocked) {
 }
 export function claimDaily(save, spIdx, spotIdx, phaseIdx, dateStr) {
   const daily = dailyTide(dateStr, save && save.unlocked);
+  if (!save) return { ok: false, reason: 'miss', daily };
   if (save.daily && save.daily.date === dateStr) return { ok: false, reason: 'done', daily };
   if (spIdx !== daily.sp || spotIdx !== daily.spot || phaseIdx !== daily.phase)
     return { ok: false, reason: 'miss', daily };
   save.daily = { date: dateStr };
-  save.coins += daily.bonus;
+  save.coins = min(1e9, (save.coins || 0) + daily.bonus);
   if (!save.stats) save.stats = {};
   save.stats.daily = (save.stats.daily || 0) + 1;
   return { ok: true, bonus: daily.bonus, daily };
 }
-
-export function orderAt(n) { return ORDERS[((n % ORDERS.length) + ORDERS.length) % ORDERS.length]; }
-
+export const orderAt = (n) => ORDERS[(((n |= 0) % 24) + 24) % 24];
 export function buyGear(save, gearId) {
   const g = GEAR.find(x => x.id === gearId);
   if (!g) return { ok: false, reason: 'unknown' };
   if (save.owned.includes(g.id)) { save.equipped[g.kind] = g.id; return { ok: true, reason: 'equipped', gear: g }; }
-  if (save.coins < g.price) return { ok: false, reason: 'coins', gear: g };
+  if (!(save.coins >= g.price)) return { ok: false, reason: 'coins', gear: g };
   save.coins -= g.price; save.owned.push(g.id); save.equipped[g.kind] = g.id;
   return { ok: true, reason: 'bought', gear: g };
 }
@@ -253,16 +247,16 @@ export function equipGear(save, gearId) {
   save.equipped[g.kind] = g.id; return { ok: true, reason: 'equipped', gear: g };
 }
 export function sellLedger(save) {
-  const total = save.ledger.reduce((a, c) => a + c.value, 0);
+  const total = save.ledger.reduce((a, c) => a + (c.value > 0 ? c.value : 0), 0);
   if (!save.ledger.length || total <= 0) { save.ledger = []; return { ok: false, reason: 'empty', total: 0 }; }
-  save.coins += total; save.ledger = [];
+  save.coins = min(1e9, (save.coins || 0) + total); save.ledger = [];
   return { ok: true, reason: 'sold', total };
 }
 export function unlockSpot(save, i) {
   const spot = SPOTS[i];
   if (!spot) return { ok: false, reason: 'unknown' };
   if (save.unlocked[i]) return { ok: true, reason: 'open', spot };
-  if (save.coins < spot.unlock) return { ok: false, reason: 'coins', spot };
+  if (!(save.coins >= spot.unlock)) return { ok: false, reason: 'coins', spot };
   save.coins -= spot.unlock; save.unlocked[i] = true;
   return { ok: true, reason: 'unlocked', spot };
 }
@@ -271,10 +265,9 @@ export const goldenExpired = (golden, mode) =>
   !!golden && golden.t <= 0 && mode !== 'duel' && mode !== 'bite' && mode !== 'caught';
 export function nextFocus(idx, len, dir) {
   if (!len) return -1;
-  if (idx < 0 || idx >= len) return dir > 0 ? 0 : len - 1;
+  if (!(idx >= 0 && idx < len)) return dir > 0 ? 0 : len - 1;
   return (idx + dir + len) % len;
 }
-
 export function queueToast(q, item) {
   if (q.some(x => x.text === item.text)) return q;
   item.age = 0;
@@ -287,6 +280,7 @@ export function queueToast(q, item) {
   return q;
 }
 export function ageToasts(q, dt) {
+  dt = max(0, dt || 0);
   for (const x of q) x.age = (x.age || 0) + dt;
   return q.filter(x => x.medal || x.age <= 6);
 }

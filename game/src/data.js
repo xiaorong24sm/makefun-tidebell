@@ -1,38 +1,33 @@
-
 export const PHASES = [
-  { id: 'dawn',  name: 'Dawn',  icon: 'sunrise', sky: ['#2b3a67', '#e8907c', '#ffd9a0'], sun: '#ffb37c', sunY: 0.82, tint: 'rgba(255,150,90,0.10)' },
-  { id: 'noon',  name: 'Noon',  icon: 'sun',     sky: ['#3d7dc4', '#7ec3e8', '#d8f2f7'], sun: '#fff3b0', sunY: 0.18, tint: 'rgba(120,200,255,0.05)' },
-  { id: 'dusk',  name: 'Dusk',  icon: 'sunset',  sky: ['#33254f', '#b5526e', '#ff9e64'], sun: '#ff8c5a', sunY: 0.88, tint: 'rgba(255,110,80,0.12)' },
-  { id: 'night', name: 'Night', icon: 'moon',    sky: ['#060b24', '#12224d', '#1d3a5f'], sun: '#e8ecff', sunY: 0.22, tint: 'rgba(20,40,110,0.16)' },
+  { id: 'dawn', name: 'Dawn', icon: 'sunrise', sky: ['#2b3a67', '#e8907c', '#ffd9a0'], sun: '#ffb37c', sunY: 0.82, tint: 'rgba(255,150,90,0.10)' },
+  { id: 'noon', name: 'Noon', icon: 'sun', sky: ['#3d7dc4', '#7ec3e8', '#d8f2f7'], sun: '#fff3b0', sunY: 0.18, tint: 'rgba(120,200,255,0.05)' },
+  { id: 'dusk', name: 'Dusk', icon: 'sunset', sky: ['#33254f', '#b5526e', '#ff9e64'], sun: '#ff8c5a', sunY: 0.88, tint: 'rgba(255,110,80,0.12)' },
+  { id: 'night', name: 'Night', icon: 'moon', sky: ['#060b24', '#12224d', '#1d3a5f'], sun: '#e8ecff', sunY: 0.22, tint: 'rgba(20,40,110,0.16)' },
 ];
-
 export const SPOTS = [
-  { id: 'reed',    name: 'Reed Shallows',   short: 'Reeds',   scenery: 'reed',    unlock: 0,    cur: [1, 0.25], water: ['#2e8f86', '#166b6e', '#0a3f4d'], bed: '#274d3d', far: '#1d5c52', near: '#123c36' },
-  { id: 'lantern', name: 'Lantern Pier',    short: 'Pier',    scenery: 'lantern', unlock: 150,  cur: [1, 0.72], water: ['#3a7ca8', '#1f567e', '#0d3355'], bed: '#3d3428', far: '#274b66', near: '#16324a' },
-  { id: 'kelp',    name: 'Kelp Cathedral',  short: 'Kelp',    scenery: 'kelp',    unlock: 300,  cur: [-1, 0.45], water: ['#2f9e7a', '#15705c', '#073f3c'], bed: '#1e4034', far: '#14594a', near: '#0a3830' },
-  { id: 'chapel',  name: 'Sunken Chapel',   short: 'Chapel',  scenery: 'chapel',  unlock: 500,  cur: [1, 0.35], water: ['#4a6fa5', '#2b4a78', '#12294d'], bed: '#2c2c38', far: '#31456b', near: '#1a2a47' },
-  { id: 'ice',     name: 'Ice Shelf',       short: 'Ice',     scenery: 'ice',     unlock: 800, cur: [-1, 0.60], water: ['#6fc3d8', '#3d8fb4', '#17597e'], bed: '#9fc6d4', far: '#7fb2c9', near: '#4d84a3' },
-  { id: 'trench',  name: 'Midnight Trench', short: 'Trench',  scenery: 'trench',  unlock: 1150, cur: [1, 0.85], water: ['#1d3a6e', '#10234d', '#050d26'], bed: '#10182e', far: '#16264a', near: '#0a142e' },
-  { id: 'ember',   name: 'Ember Falls',     short: 'Ember',   scenery: 'ember',   unlock: 1500, cur: [-1, 0.78], water: ['#8a5a44', '#5c3a34', '#2c1e26'], bed: '#241a1c', far: '#4a2e2a', near: '#2e1c1e' },
-  { id: 'moonbay', name: 'Paper Moon Bay',  short: 'Moon Bay', scenery: 'moonbay', unlock: 1950, cur: [1, 0.18], water: ['#7a9ab8', '#4a6a94', '#243a5c'], bed: '#9aa4b4', far: '#5a6e8c', near: '#36465e' },
+  { id: 'reed', name: 'Reed Shallows', short: 'Reeds', scenery: 'reed', unlock: 0, cur: [1, 0.25], water: ['#2e8f86', '#166b6e', '#0a3f4d'], bed: '#274d3d', far: '#1d5c52', near: '#123c36' },
+  { id: 'lantern', name: 'Lantern Pier', short: 'Pier', scenery: 'lantern', unlock: 150, cur: [1, 0.72], water: ['#3a7ca8', '#1f567e', '#0d3355'], bed: '#3d3428', far: '#274b66', near: '#16324a' },
+  { id: 'kelp', name: 'Kelp Cathedral', short: 'Kelp', scenery: 'kelp', unlock: 300, cur: [-1, 0.45], water: ['#2f9e7a', '#15705c', '#073f3c'], bed: '#1e4034', far: '#14594a', near: '#0a3830' },
+  { id: 'chapel', name: 'Sunken Chapel', short: 'Chapel', scenery: 'chapel', unlock: 500, cur: [1, 0.35], water: ['#4a6fa5', '#2b4a78', '#12294d'], bed: '#2c2c38', far: '#31456b', near: '#1a2a47' },
+  { id: 'ice', name: 'Ice Shelf', short: 'Ice', scenery: 'ice', unlock: 800, cur: [-1, 0.60], water: ['#6fc3d8', '#3d8fb4', '#17597e'], bed: '#9fc6d4', far: '#7fb2c9', near: '#4d84a3' },
+  { id: 'trench', name: 'Midnight Trench', short: 'Trench', scenery: 'trench', unlock: 1150, cur: [1, 0.85], water: ['#1d3a6e', '#10234d', '#050d26'], bed: '#10182e', far: '#16264a', near: '#0a142e' },
+  { id: 'ember', name: 'Ember Falls', short: 'Ember', scenery: 'ember', unlock: 1500, cur: [-1, 0.78], water: ['#8a5a44', '#5c3a34', '#2c1e26'], bed: '#241a1c', far: '#4a2e2a', near: '#2e1c1e' },
+  { id: 'moonbay', name: 'Paper Moon Bay', short: 'Moon Bay', scenery: 'moonbay', unlock: 1950, cur: [1, 0.18], water: ['#7a9ab8', '#4a6a94', '#243a5c'], bed: '#9aa4b4', far: '#5a6e8c', near: '#36465e' },
 ];
-
 export const RARITY = {
-  common:    { name: 'Common',    stars: 1, base: 12,  weight: 46 },
-  fine:      { name: 'Fine',      stars: 2, base: 38,  weight: 26 },
-  rare:      { name: 'Rare',      stars: 3, base: 115, weight: 12 },
+  common:    { name: 'Common', stars: 1, base: 12, weight: 46 },
+  fine:      { name: 'Fine', stars: 2, base: 38, weight: 26 },
+  rare:      { name: 'Rare', stars: 3, base: 115, weight: 12 },
   legendary: { name: 'Legendary', stars: 4, base: 500, weight: 1.5 },
 };
-
 const S = (name, spot, rarity, behavior, shape, pattern, depth, phases, size, kg, fight, body, fin, mark) =>
   ({ name, spot, rarity, behavior, shape, pattern, depth, phases, size, kg, fight, body, fin, mark });
-
 export const SPECIES = [
-  S('Reed Perch',        0, 'common',    'curious', 'slim',   'stripes', 0, [0,1,2],   54, [0.2,0.9],  0.25, '#7fae4c', '#4c7a2e', '#2e521c'),
-  S('Sun Minnow',        0, 'common',    'shy',     'slim',   'plain',   0, [0,1],     38, [0.05,0.3], 0.12, '#e8c84a', '#c49a26', '#fff2b0'),
-  S('Pond Dace',         0, 'common',    'curious',    'round',  'spots',   0, [0,1,2],     48, [0.2,0.7],  0.18, '#9db8a4', '#5f7f6a', '#3c5a48'),
-  S('Lily Carp',         0, 'fine',      'curious', 'round',  'spots',   1, [0,2],     72, [0.8,2.4],  0.38, '#e08a5a', '#b45a34', '#7c3a1e'),
-  S('Amber Tench',       0, 'rare',      'lazy',     'bulky',  'plain',   2, [2,3],     84, [1.2,3.6],  0.64, '#c98a2e', '#8f5c16', '#5e3c0c'),
+  S('Reed Perch', 0, 'common', 'curious', 'slim', 'stripes', 0, [0,1,2], 54, [0.2,0.9], 0.25, '#7fae4c', '#4c7a2e', '#2e521c'),
+  S('Sun Minnow', 0, 'common', 'shy', 'slim', 'plain', 0, [0,1], 38, [0.05,0.3], 0.12, '#e8c84a', '#c49a26', '#fff2b0'),
+  S('Pond Dace', 0, 'common', 'curious', 'round', 'spots', 0, [0,1,2], 48, [0.2,0.7], 0.18, '#9db8a4', '#5f7f6a', '#3c5a48'),
+  S('Lily Carp', 0, 'fine', 'curious', 'round', 'spots', 1, [0,2], 72, [0.8,2.4], 0.38, '#e08a5a', '#b45a34', '#7c3a1e'),
+  S('Amber Tench', 0, 'rare', 'lazy', 'bulky', 'plain', 2, [2,3], 84, [1.2,3.6], 0.64, '#c98a2e', '#8f5c16', '#5e3c0c'),
   S('Golden Reed King',  0, 'legendary', 'bold',    'finned', 'glow',    1, [0],       118,[3.0,7.5],  0.85, '#f2b63c', '#d97f1e', '#fff0a8'),
   S('Lantern Smelt',     1, 'common',    'curious', 'slim',   'glow',    0, [2,3],     42, [0.1,0.4],  0.15, '#f0a04a', '#c46a1e', '#ffe9b0'),
   S('Dock Bream',        1, 'common',    'lazy',    'flat',   'plain',   1, [0,1,2],   58, [0.4,1.2],  0.24, '#8aa4b8', '#56708a', '#33485c'),
@@ -77,7 +72,6 @@ export const SPECIES = [
   S('Silver Crescent',   7, 'rare',      'shy',     'long',   'glow',    2, [3],       112,[1.6,4.8],  0.78, '#d8e4f2', '#8aa8cc', '#fff6d8'),
   S('Paper Moon Queen',  7, 'legendary', 'curious', 'finned', 'glow',    1, [3],       134,[4.5,10.5], 0.91, '#eef0f8', '#b8c4e8', '#ffd97a'),
 ];
-
 const G=(id,kind,name,price,power,fx,desc)=>({id,kind,name,price,power,fx,desc});
 export const GEAR=[
  G('rod1','rod','Willow Rod',0,1.00,'willow','Balanced starter rod'),
@@ -101,7 +95,6 @@ export const GEAR=[
  G('bai7','bait','Feast Cake',960,1.85,'feast','Bigger size grades'),
  G('bai8','bait','Species Charm',1240,1.95,'charm','Draws Daily/order species'),
 ];
-
 export const ORDERS = [
   { sp: 0,  count: 3, bonus: 60 },  { sp: 3,  count: 2, bonus: 120 }, { sp: 36, count: 3, bonus: 90 },
   { sp: 6,  count: 3, bonus: 70 },  { sp: 9,  count: 2, bonus: 140 }, { sp: 42, count: 4, bonus: 80 },
@@ -112,7 +105,6 @@ export const ORDERS = [
   { sp: 1,  count: 4, bonus: 55 },  { sp: 10, count: 1, bonus: 220 }, { sp: 16, count: 1, bonus: 240 },
   { sp: 22, count: 1, bonus: 260 }, { sp: 28, count: 1, bonus: 300 }, { sp: 34, count: 1, bonus: 340 },
 ];
-
 export const FORM = {
   'Festival Dragonfish': 'dragon', 'Golden Reed King': 'dragon',
   'Starfall Ray': 'ray', 'Dock Bream': 'ray',
@@ -135,7 +127,6 @@ export const FORM = {
   'Pale Mullet': 'round', 'Origami Koi': 'finned',
 };
 export const formOf = (sp) => FORM[sp.name] || sp.shape;
-
 const M = (id, name, desc, icon, stat, target) => ({ id, name, desc, icon, stat, target });
 export const MEDALS = [
   M('first', 'First Catch', 'Land your first fish', 'fish', 'caught', 1),
@@ -163,14 +154,12 @@ export const MEDALS = [
   M('goldenFish10', 'Golden Catcher', 'Catch 10 Golden Hour fish', 'clock', 'goldenFish', 10),
   M('daily5', 'Tide Devotee', 'Finish 5 Daily Tides', 'bell', 'daily', 5),
 ];
-
 export const BEHAVIOR = {
   curious: { icon: 'heart', label: 'Curious: turns to the bell' },
   shy:     { icon: 'eye',   label: 'Shy: flees the ring, creeps to a quiet bell' },
   bold:    { icon: 'bolt',  label: 'Bold: charges the bell' },
   lazy:    { icon: 'moon',  label: 'Lazy: needs a close ring' },
 };
-
 export const TIPS = [
   'Shy fish creep to a quiet bell: stop ringing, creep close, wait.',
   'BIG SURGE (two bolts) hits harder: release early, or gamble for line.',

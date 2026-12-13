@@ -14,11 +14,11 @@ export class AudioEngine {
     this.startWater();
   }
   setMuted(m) { this.muted = m; if (this.master) this.master.gain.value = m ? 0 : this.volume; }
-
   tone(freq, dur, { type = 'sine', gain = 0.15, slide = 0, delay = 0 } = {}) {
-    if (!this.ctx) return;
-    const t = this.ctx.currentTime + delay;
-    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    const c = this.ctx;
+    if (!c) return;
+    const t = c.currentTime + delay;
+    const o = c.createOscillator(), g = c.createGain();
     o.type = type; o.frequency.setValueAtTime(freq, t);
     if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
     g.gain.setValueAtTime(0, t);
@@ -27,29 +27,30 @@ export class AudioEngine {
     o.connect(g).connect(this.master); o.start(t); o.stop(t + dur + 0.05);
   }
   noise(dur, { gain = 0.12, freq = 800, q = 0.8, delay = 0, sweep = 0 } = {}) {
-    if (!this.ctx) return;
-    const t = this.ctx.currentTime + delay;
-    const len = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
-    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const c = this.ctx;
+    if (!c) return;
+    const t = c.currentTime + delay;
+    const len = Math.max(1, Math.floor(c.sampleRate * dur));
+    const buf = c.createBuffer(1, len, c.sampleRate);
     const ch = buf.getChannelData(0);
     for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / len);
-    const src = this.ctx.createBufferSource(); src.buffer = buf;
-    const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.setValueAtTime(freq, t); f.Q.value = q;
+    const src = c.createBufferSource(); src.buffer = buf;
+    const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.setValueAtTime(freq, t); f.Q.value = q;
     if (sweep) f.frequency.exponentialRampToValueAtTime(Math.max(60, freq + sweep), t + dur);
-    const g = this.ctx.createGain();
+    const g = c.createGain();
     g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     src.connect(f).connect(g).connect(this.master); src.start(t);
   }
   startWater() {
-    const len = this.ctx.sampleRate * 2;
-    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const c = this.ctx, len = c.sampleRate * 2;
+    const buf = c.createBuffer(1, len, c.sampleRate);
     const ch = buf.getChannelData(0);
     let last = 0;
     for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; last = (last + 0.02 * w) / 1.02; ch[i] = last * 3.2; }
-    const src = this.ctx.createBufferSource(); src.buffer = buf; src.loop = true;
-    const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420;
-    const g = this.ctx.createGain(); g.gain.value = 0.05;
-    const lfo = this.ctx.createOscillator(), lg = this.ctx.createGain();
+    const src = c.createBufferSource(); src.buffer = buf; src.loop = true;
+    const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420;
+    const g = c.createGain(); g.gain.value = 0.05;
+    const lfo = c.createOscillator(), lg = c.createGain();
     lfo.frequency.value = 0.09; lg.gain.value = 0.022;
     lfo.connect(lg).connect(g.gain);
     src.connect(f).connect(g).connect(this.master); src.start(); lfo.start();
@@ -79,15 +80,16 @@ export class AudioEngine {
   }
   ui() { this.tone(740, 0.06, { type: 'triangle', gain: 0.05 }); }
   creak(tension, holding) {
-    if (!this.ctx) return;
+    const c = this.ctx;
+    if (!c) return;
     if (!this.creakOsc) {
-      this.creakOsc = this.ctx.createOscillator(); this.creakOsc.type = 'sawtooth';
-      const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 700; f.Q.value = 6;
-      this.creakGain = this.ctx.createGain(); this.creakGain.gain.value = 0;
+      this.creakOsc = c.createOscillator(); this.creakOsc.type = 'sawtooth';
+      const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 700; f.Q.value = 6;
+      this.creakGain = c.createGain(); this.creakGain.gain.value = 0;
       this.creakOsc.connect(f).connect(this.creakGain).connect(this.master);
       this.creakOsc.start();
     }
-    const t = this.ctx.currentTime;
+    const t = c.currentTime;
     const target = holding && tension > 45 ? Math.min(0.05, (tension - 45) / 900) : 0;
     this.creakGain.gain.setTargetAtTime(target, t, 0.06);
     this.creakOsc.frequency.setTargetAtTime(90 + tension * 2.4, t, 0.06);
