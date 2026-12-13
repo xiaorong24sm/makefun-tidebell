@@ -66,16 +66,33 @@ export const ringHits = (dist, r, max) => dist <= max && Math.abs(dist - r) < 34
 // A fish can only bite in open lure play: never while a menu/pause is up.
 export const canBite = (mode, panel, paused) => mode === 'lure' && !panel && !paused;
 
-// Weighted spawn pick for a spot + phase. Bait power lifts rare/legendary weight.
+// Weighted spawn pick for a spot + phase. Bait lifts rare weight in full, but
+// legendary attraction saturates: only 10% of the bait bonus applies, so the
+// best bait raises legendary share ~1.13x, not 2.3x (targeted legendary stays
+// a hunt, <=~12% of optimal casts). The unused attraction spills to the rare
+// species instead, so common weights and shares are exactly unchanged.
 export function pickSpecies(spotIdx, phaseIdx, baitPower, rng) {
   const pool = SPECIES.map((sp, i) => ({ sp, i })).filter(({ sp }) => sp.spot === spotIdx);
-  let total = 0;
+  const legMult = 1 + 0.10 * Math.max(0, baitPower - 1);
+  let total = 0, spill = 0;
   const weights = pool.map(({ sp }) => {
     let w = RARITY[sp.rarity].weight;
     if (!sp.phases.includes(phaseIdx)) w *= sp.rarity === 'legendary' ? 0.03 : 0.12; // off-hours scarce, legendaries near-absent
-    if (sp.rarity === 'rare' || sp.rarity === 'legendary') w *= baitPower;
+    if (sp.rarity === 'rare') w *= baitPower;
+    else if (sp.rarity === 'legendary') { spill += w * (baitPower - legMult); w *= legMult; }
     total += w; return w;
   });
+  pool.forEach(({ sp }, k) => { if (sp.rarity === 'rare') { weights[k] += spill; total += spill; } });
+  // Absolute share cap: in a legendary's home phase at a spot where most
+  // commons are off-hours (Ice Shelf at night) the pool shrinks and the
+  // legendary share would spike past 3.5%/fish. Cap it at 1.6% of spawns;
+  // the excess transfers to the rare species, total and commons untouched.
+  const legK = pool.findIndex(({ sp }) => sp.rarity === 'legendary');
+  const capW = 0.016 / 0.984 * (total - weights[legK]);
+  if (weights[legK] > capW) {
+    const excess = weights[legK] - capW; weights[legK] = capW;
+    pool.forEach(({ sp }, k) => { if (sp.rarity === 'rare') weights[k] += excess; });
+  }
   let r = rng() * total;
   for (let k = 0; k < pool.length; k++) { r -= weights[k]; if (r <= 0) return pool[k].i; }
   return pool[pool.length - 1].i;
@@ -88,9 +105,14 @@ export function ensureVariety(indices, spotIdx, phaseIdx) {
   const out = [...indices];
   const present = new Set(out);
   if (present.size >= 3) return out;
+  // Variety picks prefer active-phase commons/fines and NEVER inject the
+  // legendary: at spots where two commons dominate the pool (Kelp at dawn)
+  // the guarantee otherwise becomes a legendary dispenser.
+  const rank = { common: 0, fine: 1, rare: 2, legendary: 3 };
   const missing = SPECIES.map((sp, i) => ({ sp, i }))
-    .filter(({ sp, i }) => sp.spot === spotIdx && !present.has(i))
-    .sort((a, b) => (b.sp.phases.includes(phaseIdx) ? 1 : 0) - (a.sp.phases.includes(phaseIdx) ? 1 : 0));
+    .filter(({ sp, i }) => sp.spot === spotIdx && !present.has(i) && sp.rarity !== 'legendary')
+    .sort((a, b) => (b.sp.phases.includes(phaseIdx) ? 1 : 0) - (a.sp.phases.includes(phaseIdx) ? 1 : 0)
+      || rank[a.sp.rarity] - rank[b.sp.rarity]);
   for (const { i } of missing) {
     if (present.size >= 3) break;
     const counts = {};
@@ -116,7 +138,7 @@ export function ensureVariety(indices, spotIdx, phaseIdx) {
 // legendary; better rods reel faster and calm the line, never trivialize.
 export function newDuel(sp, rodPower, startDist = 1, currentVx = 0) {
   return {
-    sp, rodPower, dist: startDist, tension: 30, vel: 0, state: 'calm', tState: 0,
+    sp, rodPower, dist: startDist, tension: 30, vel: 0, state: 'calm', tState: 0, t: 0, fatigue: 0,
     calmFor: 1.4, slack: 0, result: null, surgeDir: 1,
     big: false, power: 1, feint: false, feintT: 0, nextBig: false, warns: 0,
     current: Math.max(-60, Math.min(60, currentVx || 0)), // + pushes fish away
@@ -126,14 +148,20 @@ export function newDuel(sp, rodPower, startDist = 1, currentVx = 0) {
 export function stepDuel(d, holding, dt, rng) {
   if (d.result) return d;
   d.tState += dt;
+  d.t = (d.t || 0) + dt;
   d.feintT = Math.max(0, d.feintT - dt);
-  const fight = d.sp.fight;
+  // Fatigue: after 15s the fish tires over the next 6s (labelled TIRING in
+  // the HUD). Effective fight decays to half, feints fade, and the fish
+  // gives line faster, so marathon legendary duels resolve instead of
+  // dragging: median stays ~15s, the long tail compresses hard.
+  d.fatigue = Math.max(0, Math.min(1, (d.t - 15) / 6));
+  const fight = d.sp.fight * (1 - 0.55 * d.fatigue);
   if (d.state === 'calm' && d.tState >= d.calmFor) {
     d.state = 'warn'; d.tState = 0; d.warns++;
     const forcedBig = d.nextBig; d.nextBig = false;
     d.big = forcedBig || rng() < 0.30 + fight * 0.18;
     d.power = d.big ? 1.30 + fight * 0.25 : 0.72 + fight * 0.20;
-    const feintP = d.sp.rarity === 'legendary' ? 0.30 : d.sp.rarity === 'rare' ? 0.30 : 0;
+    const feintP = (d.sp.rarity === 'legendary' || d.sp.rarity === 'rare' ? 0.30 : 0) * (1 - 0.7 * d.fatigue);
     // first warn is always honest; the post-feint BIG warn never feints again
     d.feint = !forcedBig && d.warns > 1 && rng() < feintP;
     if (d.feint) { d.big = false; d.power = 0.72 + fight * 0.20; }
@@ -155,7 +183,7 @@ export function stepDuel(d, holding, dt, rng) {
   let target;
   if (holding) {
     const eff = d.tension > 78 ? 0.45 : 1;                 // red zone: line barely moves
-    d.dist -= dt * 0.185 * (0.82 + 0.18 * d.rodPower) * eff;
+    d.dist -= dt * 0.185 * (0.82 + 0.18 * d.rodPower) * eff * (1 + 0.55 * d.fatigue); // tired fish gives line
     target = (20 + fight * 24 + (surging ? (40 + fight * 48) * d.power : 0)) / Math.pow(rodEff, 0.35);
   } else {
     target = -46;

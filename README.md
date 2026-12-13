@@ -51,7 +51,9 @@ and stamp all 48 silhouettes into the journal. Progress saves locally.
    Release through the surge or the line snaps; rest too long on slack line
    and the hook slips. Rare and legendary fish feint — a fake warn that
    cancels (labelled FEINT), then a real BIG SURGE — and the tension needle
-   has inertia, so releasing late overshoots. Commons stay friendly. The current works on the
+   has inertia, so releasing late overshoots. Commons stay friendly. Past 15s
+   the fish tires (labelled TIRING): its fight decays and it gives line
+   easier, so epic duels resolve instead of dragging. The current works on the
    hooked fish too — a following current helps, a head current fights you.
 5. **Sell, upgrade, unlock** — ledger, orders, shop, journal on the right rail.
 

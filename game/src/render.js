@@ -110,9 +110,63 @@ export function drawFish(ctx, sp, x, y, scale, dir, t, reveal, opts = {}) {
     tail.quadraticCurveTo(tailX - L * 0.10, tailSwing * 0.6, tailX - L * 0.24, Hh * dn + tailSwing);
     tail.quadraticCurveTo(tailX - L * 0.16, Hh * 0.5 + tailSwing, tailX, 0);
   }
-  if (sil) { // journal silhouette: one flat dark shape, no colour, no eye
-    ctx.fillStyle = '#16293f'; ctx.fill(tail); ctx.fill(body);
-    ctx.strokeStyle = 'rgba(170,210,240,0.55)'; ctx.lineWidth = Math.max(1.2, L * 0.014); ctx.stroke(body);
+  if (sil) { // journal silhouette: flat dark, no colour, no eye, but the full
+    // FORM body plan: crest, lure, whiskers, halo, crown and fins all drawn,
+    // so an uncaught ray/eel/dragon/angler/crescent reads as itself.
+    const dark = '#24425f', rim = 'rgba(170,210,240,0.55)';
+    ctx.fillStyle = dark; ctx.fill(tail); ctx.fill(body);
+    ctx.strokeStyle = rim; ctx.lineWidth = Math.max(1.2, L * 0.014); ctx.stroke(body); ctx.stroke(tail);
+    ctx.fillStyle = dark; ctx.strokeStyle = rim;
+    if (form === 'dragon') {
+      for (let i = 0; i < 7; i++) {
+        const px = L * (0.32 - i * 0.115), py = -Hh * (0.50 - Math.abs(i - 2.5) * 0.045), hgt = Hh * (0.40 - i * 0.028);
+        ctx.beginPath(); ctx.moveTo(px + L * 0.045, py); ctx.quadraticCurveTo(px - L * 0.01, py - hgt, px - L * 0.055, py - hgt * 0.92);
+        ctx.lineTo(px - L * 0.06, py + Hh * 0.06); ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
+      ctx.beginPath(); ctx.moveTo(L * 0.30, -Hh * 0.42); ctx.lineTo(L * 0.20, -Hh * 0.95); ctx.lineTo(L * 0.40, -Hh * 0.48); ctx.closePath(); ctx.fill(); ctx.stroke();
+    } else if (form === 'shark') {
+      ctx.beginPath(); ctx.moveTo(L * 0.10, -Hh * 0.40); ctx.quadraticCurveTo(-L * 0.02, -Hh * 1.25, -L * 0.16, -Hh * 0.38);
+      ctx.quadraticCurveTo(-L * 0.02, -Hh * 0.28, L * 0.10, -Hh * 0.40); ctx.fill(); ctx.stroke();
+    } else if (!['ray', 'eel', 'angler'].includes(form)) {
+      ctx.beginPath(); ctx.moveTo(L * 0.12, -Hh * 0.42);
+      ctx.quadraticCurveTo(-L * 0.05, -Hh * (form === 'bell' || form === 'saint' || form === 'crown' || sp.shape === 'finned' ? 0.80 : 0.72), -L * 0.26, -Hh * 0.34);
+      ctx.quadraticCurveTo(-L * 0.05, -Hh * 0.30, L * 0.12, -Hh * 0.42); ctx.fill(); ctx.stroke();
+    }
+    if (form === 'angler') { // lure stalk + bulb silhouette over the jaw
+      ctx.lineWidth = Math.max(2, L * 0.032); ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(L * 0.26, -Hh * 0.44);
+      ctx.quadraticCurveTo(L * 0.44, -Hh * 0.95, L * 0.56, -Hh * 0.52); ctx.stroke();
+      ctx.beginPath(); ctx.arc(L * 0.56, -Hh * 0.52, Math.max(3.5, Hh * 0.17), 0, 7); ctx.fill(); ctx.stroke();
+    }
+    if (form === 'dragon' || form === 'catfish') { // whiskers
+      ctx.lineWidth = Math.max(1.4, L * 0.018); ctx.lineCap = 'round';
+      for (const sgn of [-1, 1]) {
+        ctx.beginPath(); ctx.moveTo(L * 0.46, Hh * 0.05 * sgn);
+        ctx.quadraticCurveTo(L * 0.66, Hh * 0.28 * sgn, L * 0.60, Hh * 0.62 * sgn); ctx.stroke();
+      }
+    }
+    if (form === 'saint' || form === 'crescent') { // halo ring
+      ctx.lineWidth = Math.max(1.6, L * 0.022);
+      ctx.beginPath(); ctx.ellipse(L * 0.34, -Hh * 0.74, L * 0.11, Hh * 0.13, -0.25, 0, 7); ctx.stroke();
+    }
+    if (form === 'crescent') { // crescent flank mark, rim-lit
+      ctx.beginPath();
+      ctx.arc(-L * 0.02, 0, Hh * 0.34, Math.PI * 0.42, Math.PI * 1.58);
+      ctx.arc(L * 0.05, -Hh * 0.06, Hh * 0.29, Math.PI * 1.52, Math.PI * 0.48, true);
+      ctx.closePath(); ctx.stroke();
+    }
+    if (form === 'crown') {
+      const cx = L * 0.34, cy = -Hh * 0.44;
+      ctx.beginPath();
+      ctx.moveTo(cx - L * 0.10, cy); ctx.lineTo(cx - L * 0.10, cy - Hh * 0.34); ctx.lineTo(cx - L * 0.035, cy - Hh * 0.12);
+      ctx.lineTo(cx, cy - Hh * 0.44); ctx.lineTo(cx + L * 0.04, cy - Hh * 0.12); ctx.lineTo(cx + L * 0.10, cy - Hh * 0.34);
+      ctx.lineTo(cx + L * 0.10, cy); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+    if (form === 'bell') { // bell flank outline
+      ctx.beginPath(); ctx.ellipse(-L * 0.02, 0, L * 0.17, Hh * 0.36, 0, 0, 7); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-L * 0.030, Hh * 0.075); ctx.quadraticCurveTo(-L * 0.030, -Hh * 0.09, 0, -Hh * 0.115);
+      ctx.quadraticCurveTo(L * 0.030, -Hh * 0.09, L * 0.030, Hh * 0.075); ctx.closePath(); ctx.stroke();
+    }
     ctx.restore(); return;
   }
   if (reveal < 0.98) { // shadow first: what the dark water shows you
@@ -473,25 +527,27 @@ function drawSpotProps(ctx, G, spot) {
       ctx.lineTo(x + wdt, BED + 16); ctx.closePath(); ctx.fill();
       ctx.fillStyle = 'rgba(255,150,90,0.28)'; ctx.fillRect(x + 6, BED - hgt, 4, hgt); // warm rim
     }
-    for (const fx of [905, 1035]) { // waterfalls pouring in, foam at the plunge
-      const fg = ctx.createLinearGradient(fx, SURFACE - 120, fx, SURFACE + 130);
-      fg.addColorStop(0, 'rgba(255,240,220,0.0)'); fg.addColorStop(0.45, 'rgba(255,226,196,0.55)');
-      fg.addColorStop(1, 'rgba(255,210,170,0.10)');
-      ctx.fillStyle = fg; ctx.fillRect(fx, SURFACE - 120, 34, 250);
-      ctx.strokeStyle = 'rgba(255,246,230,0.65)'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
-      for (let k = 0; k < 5; k++) {
-        const lx = fx + 5 + k * 7, off = G.reduced ? 0 : ((t * 130 + k * 47) % 210);
-        ctx.beginPath(); ctx.moveTo(lx, SURFACE - 96 + off); ctx.lineTo(lx, SURFACE - 62 + off); ctx.stroke();
+    for (const fx of [468, 676]) { // twin falls left/centre, clear of the rail:
+      // bright foam columns pouring in, foam collar at the plunge
+      const fg = ctx.createLinearGradient(fx, SURFACE - 130, fx, SURFACE + 150);
+      fg.addColorStop(0, 'rgba(255,244,226,0.12)'); fg.addColorStop(0.42, 'rgba(255,238,214,0.88)');
+      fg.addColorStop(0.62, 'rgba(255,228,196,0.55)'); fg.addColorStop(1, 'rgba(255,214,178,0.14)');
+      ctx.fillStyle = fg; ctx.fillRect(fx, SURFACE - 130, 44, 280);
+      ctx.fillStyle = 'rgba(255,252,244,0.55)'; ctx.fillRect(fx + 15, SURFACE - 130, 13, 250); // foam core
+      ctx.strokeStyle = 'rgba(255,250,238,0.9)'; ctx.lineWidth = 2.8; ctx.lineCap = 'round';
+      for (let k = 0; k < 6; k++) {
+        const lx = fx + 5 + k * 7, off = G.reduced ? 0 : ((t * 150 + k * 47) % 230);
+        ctx.beginPath(); ctx.moveTo(lx, SURFACE - 108 + off); ctx.lineTo(lx, SURFACE - 66 + off); ctx.stroke();
       }
-      ctx.fillStyle = 'rgba(255,244,226,0.8)';
-      for (let k = 0; k < 7; k++) { const bx = fx + 17 + Math.sin(t * 3 + k * 2.1) * 26;
-        ctx.beginPath(); ctx.ellipse(bx, SURFACE + 6 + (k % 3) * 5, 15 - k, 4.5, 0, 0, 7); ctx.fill(); }
+      ctx.fillStyle = 'rgba(255,248,234,0.95)';
+      for (let k = 0; k < 9; k++) { const bx = fx + 22 + Math.sin(t * 3 + k * 2.1) * 34;
+        ctx.beginPath(); ctx.ellipse(bx, SURFACE + 5 + (k % 3) * 6, 19 - k * 1.2, 5.5, 0, 0, 7); ctx.fill(); }
     }
-    for (let i = 0; i < 12; i++) { // steam plumes curling off the warm water
+    for (let i = 0; i < 16; i++) { // steam plumes curling off the warm water
       const x = 400 + ((i * 173) % 820), rise = G.reduced ? 0.5 : ((t * 0.14 + i * 0.37) % 1);
-      const y = SURFACE + 66 - rise * 150, r = 16 + rise * 34;
+      const y = SURFACE + 66 - rise * 150, r = 18 + rise * 38;
       const sg = ctx.createRadialGradient(x, y, 2, x, y, r);
-      sg.addColorStop(0, `rgba(255,238,224,${0.32 * (1 - rise)})`); sg.addColorStop(1, 'rgba(255,238,224,0)');
+      sg.addColorStop(0, `rgba(255,240,228,${0.5 * (1 - rise)})`); sg.addColorStop(1, 'rgba(255,240,228,0)');
       ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(x + Math.sin(t * 0.8 + i) * 12, y, r, 0, 7); ctx.fill();
     }
     for (let i = 0; i < 8; i++) { // glowing ember vents on the bed + rising sparks
@@ -991,11 +1047,19 @@ function tensionMeter(ctx, G) {
   const d = G.duel, x = W / 2 - 280, y = H - 142, w = 560, h = 30;
   chip(ctx, x - 20, y - 54, w + 40, 122, 'rgba(8,24,38,0.88)');
   text(ctx, 'LINE TENSION', x, y - 30, 15, '#bcd8ea', 'left', 800);
+  const tiring = (d.fatigue || 0) > 0; // fish fought 15s+: fight decays (sim.js)
+  if (tiring) { // persistent pill: clock icon + label, non-colour signal
+    ctx.beginPath(); ctx.roundRect(x + 138, y - 44, 118, 28, 14);
+    ctx.fillStyle = 'rgba(92,58,6,0.95)'; ctx.fill();
+    ctx.strokeStyle = '#ffd94a'; ctx.lineWidth = 1.6; ctx.stroke();
+    icon(ctx, 'clock', x + 160, y - 30, 18, '#ffd94a');
+    text(ctx, 'TIRING', x + 210, y - 30, 15, '#ffe9a8', 'center', 900);
+  }
   const feinting = d.feintT > 0 && d.state === 'calm';
   const stateLabel = feinting ? 'FEINT! Reel again!'
     : d.state === 'surge' ? (d.big ? 'BIG SURGE! RELEASE!' : 'SURGE! RELEASE!')
     : d.state === 'warn' ? (d.big ? 'BIG SURGE INCOMING...' : 'SURGE INCOMING...')
-    : 'Reel in the green band';
+    : tiring ? 'TIRING - reel now!' : 'Reel in the green band';
   text(ctx, stateLabel, x + w, y - 30, 17, feinting ? '#a8e8ff' : d.state === 'calm' ? '#c4f0c8' : '#ffb0a0', 'right', 800);
   ctx.font = `800 17px ${FONT}`;
   const labelW = ctx.measureText(stateLabel).width;
@@ -1177,6 +1241,7 @@ function panelHelp(ctx, G, x, y, w) {
     ['Hook', 'On BITE!, press Space / Click fast. Under 0.35s is a PERFECT hook: combo up.'],
     ['Reel', 'HOLD Space / mouse to reel. Keep tension in the GREEN band. Surges are'],
     ['', 'telegraphed 0.6s: SURGE one bolt, BIG SURGE two. Release or snap.'],
+    ['', 'Past 15s the fish tires (TIRING): surges weaken, line comes easier.'],
     ['Feint', 'Rare fish fake a warn, then surge for real. FEINT means reel again.'],
     ['World', '8 spots, 48 species, 4 phases, 8 currents. The current pushes your bell'],
     ['', 'and the fish: steer against it. Heavy bells and rich bait counter drift.'],
@@ -1186,8 +1251,8 @@ function panelHelp(ctx, G, x, y, w) {
     ['', 'Esc pause/close · H help · Arrows aim and steer the bell'],
   ];
   lines.forEach(([k, v], i) => {
-    text(ctx, k, x + 40, y + 118 + i * 28.5, 16.5, '#ffd97a', 'left', 800);
-    text(ctx, v, x + 150, y + 118 + i * 28.5, 16.5, '#eaf6ff');
+    text(ctx, k, x + 40, y + 112 + i * 26.5, 16.5, '#ffd97a', 'left', 800);
+    text(ctx, v, x + 150, y + 112 + i * 26.5, 16.5, '#eaf6ff');
   });
 }
 
@@ -1195,8 +1260,8 @@ function titleScreen(ctx, G) {
   ctx.fillStyle = 'rgba(4,14,24,0.38)'; ctx.fillRect(0, 0, W, H);
   text(ctx, 'TIDEBELL', W / 2, 128, 92, '#fff', 'center', 900);
   text(ctx, 'Ring the deep. Read the surge.', W / 2, 182, 26, '#ffe9a8', 'center', 700);
-  chip(ctx, W / 2 - 410, 216, 820, 52, 'rgba(8,24,38,0.85)');
-  text(ctx, '48 species  ·  8 spots  ·  8 currents  ·  4 size grades  ·  12 gear  ·  24 orders', W / 2, 243, 20, '#eaf6ff', 'center', 800);
+  chip(ctx, W / 2 - 450, 216, 900, 52, 'rgba(8,24,38,0.85)');
+  text(ctx, '48 species = 8 spots x 6  ·  8 currents  ·  4 size grades  ·  12 gear  ·  24 orders', W / 2, 243, 20, '#eaf6ff', 'center', 800);
   button(ctx, G, W / 2 - 130, 300, 260, 58, 'play', 'Start fishing', { icon: 'bell', size: 21, fill: 'rgba(146,96,20,0.96)' });
   text(ctx, 'Click / Space: cast + ring + hook · Hold: reel · M mute · H help', W / 2, 392, 16, 'rgba(255,255,255,0.85)', 'center', 600);
   { // rotating targeting tip, one read at a time

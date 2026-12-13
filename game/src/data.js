@@ -135,6 +135,17 @@ export const FORM = {
   'Verdant Saint': 'saint', 'Winter Crown': 'crown',
   'Emberfall Dragon': 'dragon', 'Obsidian Pike': 'pike',
   'Silver Crescent': 'eel', 'Paper Moon Queen': 'crescent',
+  // every remaining species named explicitly: no journal silhouette ever
+  // falls back to a generic oval (asserted for all 48 in tests).
+  'Reed Perch': 'slim', 'Sun Minnow': 'slim', 'Pond Dace': 'round',
+  'Lily Carp': 'round', 'Amber Tench': 'bulky', 'Lantern Smelt': 'slim',
+  'Paperfin': 'finned', 'Cinder Koi': 'round', 'Kelp Wrasse': 'slim',
+  'Choirfish': 'round', 'Glass Tetra': 'slim', 'Abbot Grouper': 'bulky',
+  'Candlefish': 'slim', 'Vesper Trout': 'slim', 'Frost Smelt': 'slim',
+  'Glacier Cod': 'bulky', 'Snowflake Char': 'slim', 'Aurora Salmon': 'slim',
+  'Ash Minnow': 'slim', 'Ember Tetra': 'slim', 'Basalt Goby': 'bulky',
+  'Steam Koi': 'round', 'Paper Minnow': 'slim', 'Silver Dace': 'slim',
+  'Pale Mullet': 'round', 'Origami Koi': 'finned',
 };
 export const formOf = (sp) => FORM[sp.name] || sp.shape;
 
