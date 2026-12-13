@@ -10,8 +10,15 @@ export function makeRng(seed) {
   return next;
 }
 
-export function rollWeight(sp, rng) {
-  const t = Math.pow(rng(), 1.6); // most fish mid-size, trophies are rare
+// Distinct gear mechanisms (data.js fx): one rule change per rod/bait.
+export const FX = { swift:{reel:1.25,tension:1.05}, sonar:{ring:1.35}, sage:{green:86},
+  anchor:{surge:0.85,run:0.7}, crit:{crit:2,combo:2}, deep:{deep:1}, bane:{fatigue:10},
+  glow:{night:1}, honey:{curious:1}, blood:{bold:1}, still:{shy:1},
+  luck:{luck:1,size:0.25}, feast:{size:0.5}, charm:{charm:1} };
+export const fxMods = (fx) => FX[fx] || {};
+export const gearFx = (id) => (GEAR.find(g => g.id === id) || {}).fx || '';
+export function rollWeight(sp, rng, bias = 0) {
+  const t = Math.pow(rng(), Math.max(0.7, 1.6 - bias)); // feast/luck: bigger grades
   return +(sp.kg[0] + (sp.kg[1] - sp.kg[0]) * t).toFixed(2);
 }
 
@@ -27,9 +34,9 @@ export function gradeOf(sp, kg) {
   const p = span > 0 ? Math.max(0, Math.min(1, (kg - sp.kg[0]) / span + 1e-9)) : 0;
   return p >= 0.88 ? GRADES[3] : p >= 0.65 ? GRADES[2] : p >= 0.35 ? GRADES[1] : GRADES[0];
 }
-export function catchValue(sp, kg) {
+export function catchValue(sp, kg, mul = 1) {
   const mid = (sp.kg[0] + sp.kg[1]) / 2;
-  return Math.max(3, Math.round(RARITY[sp.rarity].base * (0.55 + 0.75 * (kg / mid)) * gradeOf(sp, kg).mult));
+  return Math.max(3, Math.round(RARITY[sp.rarity].base * (0.55 + 0.75 * (kg / mid)) * gradeOf(sp, kg).mult * mul));
 }
 
 // ---- currents + tide ---
@@ -62,13 +69,21 @@ export const ringHits = (dist, r, max) => dist <= max && Math.abs(dist - r) < 34
 export const canBite = (mode, panel, paused) => mode === 'lure' && !panel && !paused;
 
 // Weighted spawn: bait lifts rare; legendary attraction saturates (~1.13x).
-export function pickSpecies(spotIdx, phaseIdx, baitPower, rng) {
+export function pickSpecies(spotIdx, phaseIdx, baitPower, rng, opts = {}) {
   const pool = SPECIES.map((sp, i) => ({ sp, i })).filter(({ sp }) => sp.spot === spotIdx);
   const legMult = 1 + 0.10 * Math.max(0, baitPower - 1);
   let total = 0, spill = 0;
-  const weights = pool.map(({ sp }) => {
+  const weights = pool.map(({ sp, i }) => {
     let w = RARITY[sp.rarity].weight;
     if (!sp.phases.includes(phaseIdx)) w *= sp.rarity === 'legendary' ? 0.03 : 0.12; // off-hours scarce, legendaries near-absent
+    // gear mechanisms reshape the pool, legendary cap below still applies
+    if (opts.rodFx === 'deep' && sp.rarity !== 'legendary' && sp.depth === 2) w *= 1.8;
+    if (opts.baitFx === 'glow' && phaseIdx === 3 && sp.rarity !== 'common') w *= 1.6;
+    if (opts.baitFx === 'honey' && sp.rarity !== 'legendary' && sp.behavior === 'curious') w *= 2.0;
+    if (opts.baitFx === 'blood' && sp.rarity !== 'legendary' && sp.behavior === 'bold') w *= 1.9;
+    if (opts.baitFx === 'still' && sp.rarity !== 'legendary' && sp.behavior === 'shy') w *= 1.7;
+    if (opts.baitFx === 'luck' && sp.rarity === 'rare') w *= 1.7;
+    if (opts.baitFx === 'charm' && i === opts.target) w *= 7;
     if (sp.rarity === 'rare') w *= baitPower;
     else if (sp.rarity === 'legendary') { spill += w * (baitPower - legMult); w *= legMult; }
     total += w; return w;
@@ -109,9 +124,9 @@ export function ensureVariety(indices, spotIdx, phaseIdx) {
 }
 
 // ---- tension duel: calm -> warn (0.6s) -> surge; feints, inertia, fatigue ---
-export function newDuel(sp, rodPower, startDist = 1, currentVx = 0) {
+export function newDuel(sp, rodPower, startDist = 1, currentVx = 0, rodFx = '') {
   return {
-    sp, rodPower, dist: startDist, tension: 30, vel: 0, state: 'calm', tState: 0, t: 0, fatigue: 0,
+    sp, rodPower, m: fxMods(rodFx), dist: startDist, tension: 30, vel: 0, state: 'calm', tState: 0, t: 0, fatigue: 0,
     calmFor: 1.4, slack: 0, result: null, surgeDir: 1,
     big: false, power: 1, feint: false, feintT: 0, nextBig: false, warns: 0,
     current: Math.max(-60, Math.min(60, currentVx || 0)), // + pushes fish away
@@ -124,7 +139,7 @@ export function stepDuel(d, holding, dt, rng) {
   d.t = (d.t || 0) + dt;
   d.feintT = Math.max(0, d.feintT - dt);
   // fatigue after 15s: fight decays, fish gives line (TIRING).
-  d.fatigue = Math.max(0, Math.min(1, (d.t - 15) / 6));
+  d.fatigue = Math.max(0, Math.min(1, (d.t - ((d.m && d.m.fatigue) || 15)) / 6)); // Legend Bane: 10s
   const fight = d.sp.fight * (1 - 0.55 * d.fatigue);
   if (d.state === 'calm' && d.tState >= d.calmFor) {
     d.state = 'warn'; d.tState = 0; d.warns++;
@@ -152,12 +167,12 @@ export function stepDuel(d, holding, dt, rng) {
   const rodEff = Math.sqrt(d.rodPower);
   let target;
   if (holding) {
-    const eff = d.tension > 78 ? 0.45 : 1;                 // red zone: line barely moves
-    d.dist -= dt * 0.185 * (0.82 + 0.18 * d.rodPower) * eff * (1 + 0.55 * d.fatigue); // tired fish gives line
-    target = (20 + fight * 24 + (surging ? (40 + fight * 48) * d.power : 0)) / Math.pow(rodEff, 0.35);
+    const eff = d.tension > ((d.m && d.m.green) || 78) ? 0.45 : 1; // Sage: green to 86
+    d.dist -= dt * 0.185 * (0.82 + 0.18 * d.rodPower) * eff * (1 + 0.55 * d.fatigue) * ((d.m && d.m.reel) || 1); // Swift +25%
+    target = (20 + fight * 24 + (surging ? (40 + fight * 48) * d.power * ((d.m && d.m.surge) || 1) : 0)) / Math.pow(rodEff, 0.35) * ((d.m && d.m.tension) || 1); // Anchor surge -15%, Swift hotter
   } else {
     target = -46;
-    if (surging) d.dist += dt * (0.045 + fight * 0.075) * (d.big ? 1.25 : 0.9); // fish runs
+    if (surging) d.dist += dt * (0.045 + fight * 0.075) * (d.big ? 1.25 : 0.9) * ((d.m && d.m.run) || 1); // Anchor holds the run -30%
     else d.dist += dt * 0.006;                              // gentle drift away
   }
   // tension inertia: velocity lags the target rate.

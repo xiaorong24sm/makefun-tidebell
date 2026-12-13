@@ -1,4 +1,4 @@
-// TIDEBELL data: 8 spots, 48 species, 12 gear, 24 orders/medals, 4 phases.
+// TIDEBELL data: 8 spots, 48 species, 20 gear, 24 orders/medals, 4 phases.
 
 export const PHASES = [
   { id: 'dawn',  name: 'Dawn',  icon: 'sunrise', sky: ['#2b3a67', '#e8907c', '#ffd9a0'], sun: '#ffb37c', sunY: 0.82, tint: 'rgba(255,150,90,0.10)' },
@@ -89,20 +89,29 @@ export const SPECIES = [
   S('Paper Moon Queen',  7, 'legendary', 'curious', 'finned', 'glow',    1, [3],       134,[4.5,10.5], 0.91, '#eef0f8', '#b8c4e8', '#ffd97a'),
 ];
 
-// kind: rod = reel, bell = ring radius/reveal, bait = attraction.
-export const GEAR = [
-  { id: 'rod1', kind: 'rod',  name: 'Willow Rod',    price: 0,    power: 1.00, desc: 'A bendy starter rod.' },
-  { id: 'rod2', kind: 'rod',  name: 'Bamboo Rod',    price: 120,  power: 1.25, desc: 'Reels faster, steadier line.' },
-  { id: 'rod3', kind: 'rod',  name: 'Carbon Rod',    price: 450,  power: 1.55, desc: 'Reels much faster, calmer tension.' },
-  { id: 'rod4', kind: 'rod',  name: 'Tidecaller Rod',price: 1200, power: 1.90, desc: 'The surge barely moves your line.' },
-  { id: 'bel1', kind: 'bell', name: 'Tin Bell',      price: 0,    power: 1.00, desc: 'A soft ring, short reveal.' },
-  { id: 'bel2', kind: 'bell', name: 'Brass Bell',    price: 100,  power: 1.35, desc: 'Ring +35%. Heavier: resists current.' },
-  { id: 'bel3', kind: 'bell', name: 'Silver Chime',  price: 400,  power: 1.70, desc: 'Ring +70%, long reveal, holds in current.' },
-  { id: 'bel4', kind: 'bell', name: 'Deep Bell',     price: 1100, power: 2.10, desc: 'Huge ring. Barely drifts in a riptide.' },
-  { id: 'bai1', kind: 'bait', name: 'Bread Crumb',   price: 0,    power: 1.00, desc: 'Plain, honest bait.' },
-  { id: 'bai2', kind: 'bait', name: 'Glow Worm',     price: 80,   power: 1.40, desc: 'Fish notice you sooner, hold against drift.' },
-  { id: 'bai3', kind: 'bait', name: 'Spice Shrimp',  price: 350,  power: 1.80, desc: 'Bold fish charge in.' },
-  { id: 'bai4', kind: 'bait', name: 'Moon Moth',     price: 900,  power: 2.30, desc: 'Rare fish rise.' },
+// 20 gear: each rod/bait has a distinct mechanism (fx, sim.js), not just power.
+const G=(id,kind,name,price,power,fx,desc)=>({id,kind,name,price,power,fx,desc});
+export const GEAR=[
+ G('rod1','rod','Willow Rod',0,1.00,'willow','Balanced starter rod'),
+ G('rod2','rod','Swift Reel Rod',90,1.12,'swift','Reel +25%, tension rises faster'),
+ G('rod5','rod','Sonarwood Rod',210,1.18,'sonar','Sonar ring radius +35%'),
+ G('rod3','rod','Tension Sage',360,1.28,'sage','Green band wider: safe to 86'),
+ G('rod6','rod','Surge Anchor',560,1.34,'anchor','Surge -15%, fish run -30%'),
+ G('rod4','rod','Crit Hook Rod',820,1.48,'crit','Perfect window x2, combo +2'),
+ G('rod7','rod','Deepcaller Rod',1120,1.58,'deep','Deep fish gather, +25% value'),
+ G('rod8','rod','Legend Bane',1480,1.70,'bane','Fish tire from 10s, not 15s'),
+ G('bel1','bell','Tin Bell',0,1.00,'bell','A soft ring, short reveal'),
+ G('bel2','bell','Brass Bell',100,1.35,'bell','Ring +35%, resists current'),
+ G('bel3','bell','Silver Chime',400,1.70,'bell','Ring +70%, long reveal'),
+ G('bel4','bell','Deep Bell',1100,2.10,'bell','Huge ring, barely drifts'),
+ G('bai1','bait','Bread Crumb',0,1.00,'crumb','Plain, honest bait'),
+ G('bai2','bait','Glow Worm',80,1.25,'glow','Night fish notice you sooner'),
+ G('bai5','bait','Honey Moth',180,1.35,'honey','Curious fish approach faster'),
+ G('bai3','bait','Blood Shrimp',330,1.50,'blood','Bold fish charge, rares rise'),
+ G('bai6','bait','Stillwater Seed',500,1.60,'still','Shy fish stay calm, creep fast'),
+ G('bai4','bait','Luck Pearl',720,1.75,'luck','Rare and trophy luck up'),
+ G('bai7','bait','Feast Cake',960,1.85,'feast','Bigger size grades'),
+ G('bai8','bait','Species Charm',1240,1.95,'charm','Draws Daily/order species'),
 ];
 
 // 24 rotating orders: catch count of species sp for bonus coins.
@@ -166,7 +175,7 @@ export const MEDALS = [
   M('rare15', 'Rare Hunter', 'Catch 15 rare fish', 'star', 'rare', 15),
   M('bold15', 'Bold Tamer', 'Catch 15 bold fish', 'bolt', 'bold', 15),
   M('phases4', 'Four Phases', 'Catch fish in all 4 phases', 'sun', 'phases', 4),
-  M('gear12', 'Gear Collector', 'Own all 12 gear items', 'bag', 'gear', 12),
+  M('gear12', 'Gear Collector', 'Own all 20 gear items', 'bag', 'gear', 20), // id kept: earned stays
   M('goldenFish10', 'Golden Catcher', 'Catch 10 Golden Hour fish', 'clock', 'goldenFish', 10),
   M('daily5', 'Tide Devotee', 'Finish 5 Daily Tides', 'bell', 'daily', 5),
 ];

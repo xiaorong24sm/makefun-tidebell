@@ -656,16 +656,19 @@ function boat(ctx, G) {
   ctx.fillStyle = '#f2b64a'; ctx.beginPath(); ctx.roundRect(118, -50, 16, 21, 5); ctx.fill();
   ctx.fillStyle = '#fff0c0'; ctx.beginPath(); ctx.roundRect(122, -46, 8, 13, 3); ctx.fill();
   ctx.strokeStyle = 'rgba(120,76,20,0.8)'; ctx.lineWidth = 1.6; ctx.strokeRect(118, -50, 16, 21);
-  // crate of catch with slats
+  // crate of catch with slats (squashes on the landing thump)
+  ctx.save(); ctx.translate(-78, -13); ctx.scale(1 + land * 0.10, 1 - land * 0.16); ctx.translate(78, 13);
   ctx.fillStyle = '#6a4a28'; ctx.fillRect(-100, -38, 44, 25);
   ctx.fillStyle = '#7d5830'; ctx.fillRect(-100, -38, 44, 6);
   ctx.strokeStyle = '#46300f'; ctx.lineWidth = 2; ctx.strokeRect(-100, -38, 44, 25);
   [-88, -76, -64].forEach(x => { ctx.beginPath(); ctx.moveTo(x, -38); ctx.lineTo(x, -13); ctx.stroke(); });
-  if (G.save.ledger.length) drawFish(ctx, SPECIES[G.save.ledger[G.save.ledger.length - 1].sp], -78, -42, 0.55, 1, t, 1, { wiggle: 0.4 });
+  if (G.save.ledger.length) drawFish(ctx, SPECIES[G.save.ledger[G.save.ledger.length - 1].sp], -78, -42, 0.55, 1, t, 1, { wiggle: 0.4 + land });
+  ctx.restore();
   // ---- seated angler: legs, coat torso, arms to the rod, head, hat, scarf ----
+  const crank = G.mode === 'duel' && G.holding && !G.reduced ? t * 11 : 0.6; // reel crank cycle
   const lean = G.mode === 'duel'
-    ? -(0.03 + G.duel.tension / 620 + (G.duel.state === 'surge' ? 0.11 : G.duel.state === 'warn' ? 0.05 : 0))
-    : G.mode === 'bite' ? -0.08 : 0.04;
+    ? -(0.03 + G.duel.tension / 620 + (G.duel.state === 'surge' ? 0.11 : G.duel.state === 'warn' ? 0.05 : 0)) + (G.holding && !G.reduced ? Math.sin(crank) * 0.022 : 0)
+    : G.mode === 'bite' ? -0.08 : G.mode === 'cast' ? 0.10 : 0.04;
   ctx.save(); ctx.translate(-8, -14); ctx.rotate(lean);
   ctx.lineCap = 'round';
   // far leg then near leg: thigh forward, shin down, boot
@@ -713,11 +716,12 @@ function boat(ctx, G) {
   // arms: far arm lower on the rod, near arm forward; hands grip the handle
   ctx.strokeStyle = '#22364a'; ctx.lineWidth = 8.5;
   ctx.beginPath(); ctx.moveTo(6, -34); ctx.quadraticCurveTo(20, -26, 30, -16); ctx.stroke();
+  const hx = 38 + Math.cos(crank) * (G.mode === 'duel' && G.holding ? 7 : 0), hy = -24 + Math.sin(crank) * (G.mode === 'duel' && G.holding ? 7 : 0);
   ctx.strokeStyle = '#33506c'; ctx.lineWidth = 9.5;
-  ctx.beginPath(); ctx.moveTo(9, -36); ctx.quadraticCurveTo(26, -34, 38, -24); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(9, -36); ctx.quadraticCurveTo(26, -34, hx, hy); ctx.stroke();
   ctx.fillStyle = '#eebd94';
   ctx.beginPath(); ctx.arc(31, -15, 4.6, 0, 7); ctx.fill();
-  ctx.beginPath(); ctx.arc(39, -23, 4.8, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(hx + 1, hy + 1, 4.8, 0, 7); ctx.fill();
   ctx.restore();
   ctx.restore();
   // rod bend: load = tension + surge, tip dragged to the fish.
@@ -751,6 +755,9 @@ function boat(ctx, G) {
   ctx.beginPath(); ctx.moveTo(168, SURFACE - 28 + bob); ctx.lineTo(190, SURFACE - 40 + bob); ctx.stroke();
   ctx.fillStyle = '#8a94a4'; ctx.beginPath(); ctx.arc(186, SURFACE - 30 + bob, 7, 0, 7); ctx.fill();
   ctx.fillStyle = '#4a5566'; ctx.beginPath(); ctx.arc(186, SURFACE - 30 + bob, 3.2, 0, 7); ctx.fill();
+  { const kx = 186 + Math.cos(crank) * 11, ky = SURFACE - 30 + bob + Math.sin(crank) * 11; // spinning reel handle
+    ctx.strokeStyle = '#c8d4e2'; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(186, SURFACE - 30 + bob); ctx.lineTo(kx, ky); ctx.stroke();
+    ctx.fillStyle = '#f2c44a'; ctx.beginPath(); ctx.arc(kx, ky, 3.6, 0, 7); ctx.fill(); }
   return { tipX: tip.x, tipY: tip.y + 3 };
 }
 
@@ -834,12 +841,13 @@ export function render(ctx, G) {
     ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1.6;
     ctx.beginPath(); ctx.moveTo(tip.tipX, tip.tipY); ctx.lineTo(tip.tipX + 6, tip.tipY + 12); ctx.stroke();
   } else if (target) {
-    const taut = G.mode === 'duel' || G.mode === 'bite';
-    const sag = taut ? 6 : Math.max(18, Math.hypot(target.x - tip.tipX, target.y - tip.tipY) * 0.16);
+    const sag = G.mode === 'bite' ? 1 : G.mode === 'duel' // slack bellies, taut straightens
+      ? (G.duel.tension < 30 ? 36 : G.duel.tension < 55 ? 16 : 3)
+      : Math.max(18, Math.hypot(target.x - tip.tipX, target.y - tip.tipY) * 0.16);
     const mx = (tip.tipX + target.x) / 2, my = (tip.tipY + target.y) / 2 + sag;
     const danger = G.mode === 'duel' && G.duel.tension > 78;
     ctx.strokeStyle = danger ? '#ff5a4a' : 'rgba(255,255,255,0.9)';
-    ctx.lineWidth = danger ? 3.2 : 2;
+    ctx.lineWidth = danger || G.mode === 'bite' ? 3.2 : 2;
     if (danger) ctx.setLineDash([10, 6]);
     const hot = G.mode === 'duel' && G.duel.tension > 72 && !G.reduced;
     ctx.beginPath();
@@ -876,8 +884,8 @@ export function render(ctx, G) {
       const f = G.hookedFish, sp = SPECIES[f.sp];
       const thrash = G.mode === 'duel' && G.duel.state === 'surge' ? 2.2 : 1;
       drawFish(ctx, sp, G.hooked.x, G.hooked.y, f.scale * 1.15, -1, G.time, 1,
-        { phase: f.phase, wiggle: G.reduced ? 0.2 : thrash, beat: thrash > 1 ? 13 : 8, tilt: Math.sin(G.time * 7) * 0.14 * thrash });
-      bellLure(ctx, G.hooked.x - sp.size * f.scale * 0.58, G.hooked.y + 6, G.time, 0.8);
+        { phase: f.phase, wiggle: G.reduced ? 0.2 : thrash, beat: thrash > 1 ? 13 : 8, tilt: Math.sin(G.time * 7) * (G.reduced ? 0.05 : 0.15) * thrash }); // body roll
+      bellLure(ctx, G.hooked.x - sp.size * f.scale * 0.58, G.hooked.y + 6 + (G.mode === 'bite' ? Math.min(16, G.biteT * 34) : 0), G.time, 0.8); // bell dips under on the bite
       if (G.mode === 'duel') {
         // tension arcs + spray droplets around the fighting fish
         const fr = sp.size * f.scale * 0.62, surge = G.duel.state !== 'calm';
@@ -909,6 +917,12 @@ export function render(ctx, G) {
       }
     }
   }
+  for (const r of G.ripples || []) { const u = r.t / 1.1; // expanding landing/bite/wake rings
+    ctx.strokeStyle = `rgba(255,255,255,${0.6 * (1 - u)})`; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.ellipse(r.x, SURFACE + 2, (10 + u * 74) * r.big, (3 + u * 13) * r.big, 0, 0, 7); ctx.stroke(); }
+  if (G.mode === 'caught' && G.leap && G.landT > 0) { const u = 1 - G.landT; // fish leap arc to the crate
+    drawFish(ctx, SPECIES[G.leap.sp], G.leap.x + (72 - G.leap.x) * u, G.leap.y + (SURFACE - 46 - G.leap.y) * u - Math.sin(u * Math.PI) * 150,
+      G.leap.scale, -1, G.time, 1, { wiggle: 1.6, tilt: -0.5 + u * 0.9 }); }
   // particles
   for (const p of G.particles) {
     ctx.globalAlpha = Math.max(0, Math.min(1, p.life));
@@ -987,6 +1001,11 @@ function hud(ctx, G) {
       text(ctx, `${s.unlock}`, x + sw / 2 + 2, y + 32, 12.5, '#ffe9a8', 'left', 800);
     } else text(ctx, `key ${i + 1}`, x + sw / 2, y + 32, 11, 'rgba(255,255,255,0.6)', 'center', 700);
   });
+  { const rod = GEAR.find(g => g.id === G.save.equipped.rod), bait = GEAR.find(g => g.id === G.save.equipped.bait);
+    chip(ctx, 14, H - 100, 332, 40, 'rgba(6,20,34,0.72)');
+    icon(ctx, 'bolt', 34, H - 80, 18, '#ffd94a');
+    text(ctx, `Rod: ${rod ? rod.name : '-'}`, 48, H - 88, 13.5, '#ffe9a8', 'left', 800);
+    text(ctx, `Bait: ${bait ? bait.name : '-'}`, 48, H - 70, 13.5, '#c4f0c8', 'left', 800); }
   // small TIDEBELL wordmark, bottom-left: identity in every screenshot
   chip(ctx, 14, H - 52, 168, 38, 'rgba(6,20,34,0.62)');
   icon(ctx, 'bell', 36, H - 33, 19, '#ffd94a');
@@ -1127,22 +1146,30 @@ function drawPanel(ctx, G) {
 }
 
 function panelShop(ctx, G, x, y, w) {
-  text(ctx, 'Gear changes how you fish: rods reel, bells ring and resist current, bait tempts.', x + 28, y + 92, 17, '#bcd8ea');
-  const kinds = [['rod', 'RODS - reel power'], ['bell', 'BELLS - ring reach'], ['bait', 'BAIT - attraction']];
+  text(ctx, '20 gear: every rod and bait changes a rule, not just power. Equipped rod + bait show in the HUD.', x + 28, y + 88, 15.5, '#bcd8ea');
+  const kinds = [['rod', 'RODS x8 - mechanisms'], ['bell', 'BELLS x4 - ring reach'], ['bait', 'BAIT x8 - mechanisms']];
   kinds.forEach(([kind, label], col) => {
-    const cx = x + 28 + col * 292;
-    text(ctx, label, cx, y + 128, 15, '#ffd97a', 'left', 800);
+    const cx = x + 24 + col * 292;
+    text(ctx, label, cx, y + 112, 14.5, '#ffd97a', 'left', 800);
     GEAR.filter(g => g.kind === kind).forEach((g, i) => {
-      const gy = y + 148 + i * 92, owned = G.save.owned.includes(g.id), equipped = G.save.equipped[kind] === g.id;
-      chip(ctx, cx, gy, 276, 82, equipped ? 'rgba(70,52,16,0.95)' : 'rgba(16,44,66,0.9)');
-      icon(ctx, kind === 'bell' ? 'bell' : kind === 'rod' ? 'bolt' : 'heart', cx + 24, gy + 26, 22, '#ffd97a');
-      text(ctx, g.name, cx + 44, gy + 24, 18, '#fff', 'left', 800);
-      text(ctx, g.desc, cx + 16, gy + 52, 13.5, '#a8c8dc', 'left', 600);
-      if (equipped) { icon(ctx, 'check', cx + 238, gy + 24, 20, '#7ae89a'); text(ctx, 'EQUIPPED', cx + 16, gy + 70, 12, '#7ae89a', 'left', 800); }
-      else if (owned) button(ctx, G, cx + 176, gy + 44, 88, 30, `equip:${g.id}`, 'Equip', { size: 14 });
-      else button(ctx, G, cx + 160, gy + 44, 104, 30, `buy:${g.id}`, `Buy ${g.price}c`, { size: 14, color: G.save.coins >= g.price ? '#ffe9a8' : '#8aa4b8' });
+      const gy = y + 124 + i * 50, owned = G.save.owned.includes(g.id), equipped = G.save.equipped[kind] === g.id;
+      chip(ctx, cx, gy, 280, 44, equipped ? 'rgba(70,52,16,0.95)' : 'rgba(16,44,66,0.9)');
+      icon(ctx, kind === 'bell' ? 'bell' : kind === 'rod' ? 'bolt' : 'heart', cx + 20, gy + 16, 19, '#ffd97a');
+      text(ctx, g.name, cx + 36, gy + 15, 15, '#fff', 'left', 800);
+      text(ctx, g.desc, cx + 14, gy + 34, 11.5, '#a8c8dc', 'left', 600);
+      if (equipped) { icon(ctx, 'check', cx + 262, gy + 15, 18, '#7ae89a'); text(ctx, 'ON', cx + 232, gy + 15, 11, '#7ae89a', 'left', 800); }
+      else if (owned) button(ctx, G, cx + 196, gy + 6, 76, 26, `equip:${g.id}`, 'Equip', { size: 13 });
+      else button(ctx, G, cx + 188, gy + 6, 84, 26, `buy:${g.id}`, `Buy ${g.price}c`, { size: 13, color: G.save.coins >= g.price ? '#ffe9a8' : '#8aa4b8' });
     });
   });
+  { const cx = x + 316, gy = y + 324, nm = (k) => (GEAR.find(g => g.id === G.save.equipped[k]) || {}).name || '-';
+    chip(ctx, cx, gy, 280, 188, 'rgba(12,36,56,0.92)');
+    text(ctx, 'EQUIPPED LOADOUT', cx + 16, gy + 24, 14, '#ffd97a', 'left', 800);
+    text(ctx, `Rod: ${nm('rod')}`, cx + 16, gy + 54, 15, '#fff', 'left', 700);
+    text(ctx, `Bell: ${nm('bell')}`, cx + 16, gy + 82, 15, '#fff', 'left', 700);
+    text(ctx, `Bait: ${nm('bait')}`, cx + 16, gy + 110, 15, '#fff', 'left', 700);
+    text(ctx, `Owned ${G.save.owned.length}/20 gear`, cx + 16, gy + 142, 14, '#a8e8ff', 'left', 800);
+    text(ctx, 'Mix rod + bait for the fish', cx + 16, gy + 166, 12.5, '#a8c8dc', 'left', 600); }
 }
 
 function panelJournal(ctx, G, x, y, w) {
@@ -1261,7 +1288,7 @@ function panelHelp(ctx, G, x, y, w) {
     ['', 'Past 15s the fish tires (TIRING): surges weaken, line comes easier.'],
     ['Feint', 'Rare fish fake a warn, then surge for real. FEINT means reel again.'],
     ['World', '8 spots, 48 species, 4 phases, 8 currents. The current pushes your bell'],
-    ['', 'and the fish: steer against it. Heavy bells and rich bait counter drift.'],
+    ['', 'and the fish. 20 gear: 8 rods + 8 baits each change a rule (shop).'],
     ['Grades', 'Every catch grades S / M / L / TROPHY by weight. Trophy pays +35% and'],
     ['', 'crowns the journal. The tide chart forecasts the next phase current.'],
     ['Medals', '24 medals track the long game; the Daily Tide pays once a day.'],
@@ -1279,7 +1306,7 @@ function titleScreen(ctx, G) {
   text(ctx, 'TIDEBELL', W / 2, 128, 92, '#fff', 'center', 900);
   text(ctx, 'Ring the deep. Read the surge.', W / 2, 182, 26, '#ffe9a8', 'center', 700);
   chip(ctx, W / 2 - 470, 212, 940, 50, 'rgba(8,24,38,0.85)');
-  text(ctx, '48 species = 8 spots x 6  ·  8 currents  ·  4 grades  ·  12 gear  ·  24 orders  ·  24 medals', W / 2, 238, 19, '#eaf6ff', 'center', 800);
+  text(ctx, '48 species = 8 spots x 6  ·  8 currents  ·  4 grades  ·  20 gear (8 rods + 4 bells + 8 baits)  ·  24 orders  ·  24 medals', W / 2, 238, 16.5, '#eaf6ff', 'center', 800);
   dailyChip(ctx, G, W / 2 - 320, 272, 640);
   button(ctx, G, W / 2 - 130, 324, 260, 58, 'play', 'Start fishing', { icon: 'bell', size: 21, fill: 'rgba(146,96,20,0.96)' });
   text(ctx, 'Click / Space: cast + ring + hook · Hold: reel · M mute · H help', W / 2, 410, 16, 'rgba(255,255,255,0.85)', 'center', 600);

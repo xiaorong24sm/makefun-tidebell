@@ -16,7 +16,7 @@ hold to reel, release through the telegraphed surge, keep the needle in the gree
 **48 species = 8 spots x 6 species** (one legendary per spot) · **4 day phases**
 (Dawn / Noon / Dusk / Night, species keep their own hours) · **8 spot currents**
 (one per spot, strength scaled by phase) · **4 size grades** (S / M / L /
-TROPHY by weight percentile) · **12 gear items** (4 rods + 4 bells + 4 baits) ·
+TROPHY by weight percentile) · **20 gear items** (8 rods + 4 bells + 8 baits, each rod/bait a distinct mechanism) ·
 **24 rotating harbor orders** · **24 medals** (first legendary, trophy x5,
 journal 12/24/36/48, combo x8, Golden Hour 1000, shy whisperer, night owl,
 current rider, order master, perfect hooks, feint reader, all 8 spots and
@@ -39,7 +39,13 @@ grades S / M / L / TROPHY: the grade rides on the catch card and ledger, a
 trophy pays a +35% bonus and crowns its journal entry beside your best weight.
 Sell the day's crate from the ledger, finish orders and the Daily Tide for
 bonus coins, chase the 24 medals in their panel, buy gear
-that genuinely changes cast reach, ring radius, attraction, and reel strength,
+that changes the rules, not just power: Swift Reel (+25% reel, hotter tension),
+Sonarwood (ring +35%), Tension Sage (green band to 86), Surge Anchor (surge -15%, run -30%), Crit Hook (perfect window x2, combo +2), Deepcaller (deep fish gather,
++25% value), Legend Bane (fish tire from 10s); Glow Worm (night attraction),
+Honey Moth (curious approach faster), Blood Shrimp (bold charge), Stillwater
+Seed (shy fish stay calm), Luck Pearl (rare/trophy luck), Feast Cake (bigger
+grades), Species Charm (draws Daily/order species) — plus Willow/Crumb starters
+and 4 bells. Equipped rod + bait show in the HUD chip,
 and stamp all 48 silhouettes into the journal. Progress saves locally.
 
 ## How to play
@@ -85,7 +91,7 @@ plucked loop that changes with the day phase. Reduced-motion is respected.
 Static files under `game/`, no build step, no network, no libraries — hand-rolled
 Canvas 2D in ES modules split by responsibility:
 
-- `game/src/data.js` — 8 spots + currents, 48 species, 12 gear, 24 orders, 24 medals, 4 phases, targeting tips
+- `game/src/data.js` — 8 spots + currents, 48 species, 20 gear, 24 orders, 24 medals, 4 phases, targeting tips
 - `game/src/sim.js` — seeded RNG, size grades, currents/tide, pricing, spawn weights, the tension duel, medal progress, Daily Tide
 - `game/src/render.js` — scenery, procedural fish, HUD, panels
 - `game/src/audio.js` — synthesized sound and music
