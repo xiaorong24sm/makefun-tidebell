@@ -79,6 +79,9 @@ and stamp all 48 silhouettes into the journal. Progress saves locally.
    the fish tires (labelled TIRING): its fight decays and it gives line
    easier, so epic duels resolve instead of dragging. The current works on the
    hooked fish too — a following current helps, a head current fights you.
+   The duel price tag (SNAP/SLIP vs LAND) quotes the expected catch value
+   over the real weight distribution, including your bait's size bias and
+   Deepcaller bonus — not the midpoint weight, which would overstate it.
 5. **Sell, upgrade, unlock** — ledger, orders, shop, journal on the right rail.
 
 ## Controls
