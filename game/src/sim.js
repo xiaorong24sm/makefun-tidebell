@@ -72,7 +72,7 @@ export function pickSpecies(spotIdx, phaseIdx, baitPower, rng) {
   let total = 0;
   const weights = pool.map(({ sp }) => {
     let w = RARITY[sp.rarity].weight;
-    if (!sp.phases.includes(phaseIdx)) w *= 0.12;            // off-hours: present but scarce
+    if (!sp.phases.includes(phaseIdx)) w *= sp.rarity === 'legendary' ? 0.03 : 0.12; // off-hours scarce, legendaries near-absent
     if (sp.rarity === 'rare' || sp.rarity === 'legendary') w *= baitPower;
     total += w; return w;
   });
@@ -89,7 +89,7 @@ export function pickSpecies(spotIdx, phaseIdx, baitPower, rng) {
 export function newDuel(sp, rodPower, startDist = 1, currentVx = 0) {
   return {
     sp, rodPower, dist: startDist, tension: 30, state: 'calm', tState: 0,
-    calmFor: 1.6, slack: 0, result: null, surgeDir: 1,
+    calmFor: 1.4, slack: 0, result: null, surgeDir: 1,
     current: Math.max(-60, Math.min(60, currentVx || 0)), // + pushes fish away
   };
 }
@@ -102,25 +102,26 @@ export function stepDuel(d, holding, dt, rng) {
   else if (d.state === 'warn' && d.tState >= 0.6) { d.state = 'surge'; d.tState = 0; d.surgeFor = 0.8 + fight * 0.7; }
   else if (d.state === 'surge' && d.tState >= d.surgeFor) {
     d.state = 'calm'; d.tState = 0;
-    d.calmFor = Math.max(0.9, 2.4 - fight * 1.3) * (0.75 + rng() * 0.6);
+    d.calmFor = Math.max(0.75, 2.1 - fight * 1.25) * (0.75 + rng() * 0.6);
   }
   const surging = d.state === 'surge';
   if (holding) {
     const eff = d.tension > 78 ? 0.45 : 1;                 // red zone: line barely moves
-    d.dist -= dt * 0.21 * d.rodPower * eff;
-    d.tension += dt * (19 + fight * 20 + (surging ? 42 + fight * 48 : 0)) / d.rodPower;
+    const rodEff = Math.sqrt(d.rodPower);                  // top rod helps, never trivializes
+    d.dist -= dt * 0.16 * rodEff * eff;
+    d.tension += dt * (22 + fight * 26 + (surging ? 48 + fight * 55 : 0)) / rodEff;
   } else {
-    d.tension -= dt * 58;
-    if (surging) d.dist += dt * (0.055 + fight * 0.085);    // fish runs while you rest
+    d.tension -= dt * 52;
+    if (surging) d.dist += dt * (0.045 + fight * 0.07);    // fish runs while you rest
     else d.dist += dt * 0.006;                              // gentle drift away
   }
   // current works on the hooked fish too: resting lets it carry the fish,
   // holding mostly checks it. A following current genuinely helps.
-  d.dist += d.current * dt * 0.00045 * (holding ? 0.35 : 1);
+  d.dist += d.current * dt * 0.00028 * (holding ? 0.35 : 1);
   d.tension = Math.max(0, Math.min(112, d.tension));
   if (d.tension < 8) { d.slack += dt; } else d.slack = Math.max(0, d.slack - dt * 2);
   if (d.tension >= 100) d.result = 'snapped';
-  else if (d.slack > 2.2) d.result = 'slipped';
+  else if (d.slack > 1.9) d.result = 'slipped';
   else if (d.dist > 1.25) d.result = 'escaped';
   else if (d.dist <= 0.04) d.result = 'landed';
   return d;

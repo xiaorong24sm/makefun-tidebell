@@ -651,7 +651,7 @@ export function render(ctx, G) {
     const steerTilt = f.state === 'approach' && G.mode === 'lure'
       ? Math.max(-0.4, Math.min(0.4, Math.atan2(G.lure.y - f.y, Math.abs(G.lure.x - f.x)) * 0.55)) : 0;
     drawFish(ctx, SPECIES[f.sp], f.x, f.y, f.scale, f.dir, G.time, f.reveal,
-      { phase: f.phase, speed: swimSpeed, tilt: (f.bank || 0) + steerTilt });
+      { phase: f.phase, speed: swimSpeed, tilt: (f.bank || 0) + steerTilt, wiggle: G.reduced ? 0.15 : 1 });
     if (f.reactT > 0 && f.reveal > 0.35) {
       const b = BEHAVIOR[SPECIES[f.sp].behavior];
       const bx = f.x, by = f.y - SPECIES[f.sp].size * f.scale * 0.34 - 20;
@@ -745,7 +745,7 @@ export function render(ctx, G) {
       const f = G.hookedFish, sp = SPECIES[f.sp];
       const thrash = G.mode === 'duel' && G.duel.state === 'surge' ? 2.2 : 1;
       drawFish(ctx, sp, G.hooked.x, G.hooked.y, f.scale * 1.15, -1, G.time, 1,
-        { phase: f.phase, wiggle: thrash, beat: thrash > 1 ? 13 : 8, tilt: Math.sin(G.time * 7) * 0.14 * thrash });
+        { phase: f.phase, wiggle: G.reduced ? 0.2 : thrash, beat: thrash > 1 ? 13 : 8, tilt: Math.sin(G.time * 7) * 0.14 * thrash });
       bellLure(ctx, G.hooked.x - sp.size * f.scale * 0.58, G.hooked.y + 6, G.time, 0.8);
       if (G.mode === 'duel') {
         // tension arcs + spray droplets around the fighting fish
@@ -886,7 +886,7 @@ function hud(ctx, G) {
 }
 
 function biteBanner(ctx, G) {
-  const s = 1 + Math.sin(G.time * 18) * 0.06;
+  const s = G.reduced ? 1 : 1 + Math.sin(G.time * 18) * 0.06;
   ctx.save(); ctx.translate(W / 2, 150); ctx.scale(s, s);
   chip(ctx, -170, -42, 340, 84, 'rgba(160,32,24,0.94)');
   icon(ctx, 'bolt', -128, 0, 40, '#ffd94a');
@@ -903,7 +903,7 @@ function tensionMeter(ctx, G) {
   text(ctx, stateLabel, x + w, y - 30, 17, d.state === 'calm' ? '#c4f0c8' : '#ffb0a0', 'right', 800);
   if (d.state !== 'calm') icon(ctx, 'bolt', x + w - ctx.measureText(stateLabel).width - 46, y - 30, 20, '#ffd94a');
   // zones: slack | green | hot | snap
-  const zones = [[0, 0.30, '#3a6a8a', 'SLACK'], [0.30, 0.72, '#2e9e5b', 'GREEN'], [0.72, 0.92, '#e08a2e', 'HOT'], [0.92, 1, '#d83a2e', 'SNAP']];
+  const zones = [[0, 0.30, '#3a6a8a', 'SLACK'], [0.30, 0.72, '#1e7a44', 'GREEN'], [0.72, 0.92, '#a85a10', 'HOT'], [0.92, 1, '#d83a2e', 'SNAP']];
   for (const [a, b, c, label] of zones) {
     ctx.fillStyle = c; ctx.beginPath(); ctx.roundRect(x + a * w, y, (b - a) * w - 3, h, 6); ctx.fill();
     text(ctx, label, x + (a + b) / 2 * w, y + h / 2 + 1, 13, 'rgba(255,255,255,0.95)', 'center', 800);
@@ -954,8 +954,8 @@ function drawPanel(ctx, G) {
   tabs.forEach(([id, label], i) => button(ctx, G, x + 24 + i * 138, y + 18, 126, 42, `tab:${id}`, label,
     { fill: G.panel === id ? 'rgba(146,96,20,0.95)' : undefined }));
   button(ctx, G, x + w - 76, y + 18, 52, 42, 'close-panel', 'X', { size: 18 });
-  icon(ctx, 'coin', x + w - 210, y + 39, 22, '#ffd94a');
-  text(ctx, `${G.save.coins}`, x + w - 192, y + 40, 20, '#ffe9a8', 'left', 800);
+  icon(ctx, 'coin', x + w - 166, y + 39, 22, '#ffd94a');
+  text(ctx, `${G.save.coins}`, x + w - 148, y + 40, 20, '#ffe9a8', 'left', 800);
   if (G.panel === 'shop') panelShop(ctx, G, x, y, w);
   else if (G.panel === 'journal') panelJournal(ctx, G, x, y, w);
   else if (G.panel === 'orders') panelOrders(ctx, G, x, y, w);
@@ -999,7 +999,7 @@ function panelJournal(ctx, G, x, y, w) {
       if (rec.trophy) icon(ctx, 'crown', cx + 16, cy + 14, 17, '#ffd94a');
     } else {
       text(ctx, '???', cx + 67, cy + 44, 12, '#7a94a8', 'center', 700);
-      text(ctx, SPOTS[sp.spot].short, cx + 67, cy + 55, 10, '#5a7a90', 'center', 700);
+      text(ctx, SPOTS[sp.spot].short, cx + 67, cy + 55, 10, '#93b4c8', 'center', 700);
     }
   });
 }
@@ -1065,8 +1065,8 @@ function panelHelp(ctx, G, x, y, w) {
     ['The idea', 'Your lure is a brass bell. Ring it underwater: the sonar ring reveals fish'],
     ['', 'and each species answers differently. Read the icons, then hook the bite.'],
     ['Cast', 'Mouse aims, Click / Space casts. Arrow keys nudge the aim.'],
-    ['Ring', 'Click / Space rings the bell. Heart = curious, eye = shy, bolt = bold,'],
-    ['', 'moon = lazy. Revealed fish fade back to shadow, so ring with intent.'],
+    ['Ring', 'Click / Space rings the bell. Heart = curious, bolt = bold, moon = lazy.'],
+    ['', 'Eye = shy: it flees the ring, so go quiet and creep close. Ring with intent.'],
     ['Hook', 'On BITE!, press Space / Click fast. Under 0.35s is a PERFECT hook: combo up.'],
     ['Reel', 'HOLD Space / mouse to reel. Keep tension in the GREEN band. Surges are'],
     ['', 'telegraphed 0.6s ahead: RELEASE through the surge or the line snaps.'],

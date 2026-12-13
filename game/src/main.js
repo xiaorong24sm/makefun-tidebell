@@ -27,7 +27,7 @@ const G = {
   hooked: { x: 820, y: 420 }, hookedFish: null, duel: null, biteT: 0, bitePerfect: false,
   lastCatch: null, combo: 1, golden: null, toast: null, flash: null,
   holding: false, keys: {}, reelClickT: 0, prevDuelState: 'calm', shot: !!SHOT,
-  focusIdx: -1, focusAction: null, focusVisible: false, inputLockT: 0, landT: 0,
+  focusIdx: -1, focusAction: null, focusVisible: false, inputLockT: 0, landT: 0, quietT: 9,
 };
 audio.muted = G.save.muted; audio.volume = G.save.volume; audio.phase = G.save.phase;
 
@@ -42,8 +42,12 @@ function say(text) { if (statusEl) statusEl.textContent = text; }
 function spawnFish() {
   G.fish = [];
   const bait = gearPower('bait');
+  const counts = {};
   for (let i = 0; i < 13; i++) {
-    const spIdx = pickSpecies(G.save.spot, G.save.phase, bait, rng);
+    let spIdx = pickSpecies(G.save.spot, G.save.phase, bait, rng);
+    for (let r = 0; r < 6 && (counts[spIdx] || 0) >= 4; r++) // cap monoculture: max 4 of a species on screen
+      spIdx = pickSpecies(G.save.spot, G.save.phase, bait, rng);
+    counts[spIdx] = (counts[spIdx] || 0) + 1;
     const sp = SPECIES[spIdx];
     G.fish.push({
       sp: spIdx, x: rng.range(380, 1100), y: DEPTH_Y[sp.depth] + rng.range(-52, 52),
@@ -95,7 +99,7 @@ function cast() {
 function ring() {
   if (G.mode !== 'lure' || G.ringCooldown > 0) return;
   const power = gearPower('bell');
-  G.ringCooldown = 1.1;
+  G.ringCooldown = 1.1; G.quietT = 0; // ringing scares shy fish off for a while
   G.rings.push({ x: G.lure.x, y: G.lure.y, r: 8, max: 200 * power, hit: new Set() });
   audio.ensure(); audio.bell(power);
   bubbles(G.lure.x, G.lure.y, 10);
@@ -257,29 +261,37 @@ function updateFish(dt) {
     f.reveal = Math.max(0, f.reveal - dt / (5.5 * gearPower('bell')));
     f.reactT = Math.max(0, f.reactT - dt);
     const dx = G.lure.x - f.x, dy = G.lure.y - f.y, dist = Math.hypot(dx, dy);
-    if (G.mode === 'lure' && f.state === 'swim' && dist < 150 * bait && (sp.behavior === 'curious' || sp.behavior === 'bold')) {
+    if (G.mode === 'lure' && f.state === 'swim' && dist < 122 * bait && (sp.behavior === 'curious' || sp.behavior === 'bold')) {
       f.state = 'approach'; f.interest = Math.max(f.interest, 0.4);
+    }
+    // Shy fish flee the ring but creep to a QUIET bell: no ring for 1.6s+
+    // and the lure close. Lazy fish also stir for a very close quiet bell.
+    if (G.mode === 'lure' && f.state === 'swim' && G.quietT > 1.6 &&
+        ((sp.behavior === 'shy' && dist < 125 * bait) || (sp.behavior === 'lazy' && dist < 78 * bait))) {
+      f.state = 'approach'; f.interest = Math.max(f.interest, 0.55);
     }
     const px = f.x, py = f.y;
     if (f.state === 'approach' && G.mode === 'lure') {
-      const sp2 = sp.behavior === 'bold' ? 150 : 92;
+      const sp2 = (sp.behavior === 'bold' ? 150 : sp.behavior === 'shy' ? 60 : sp.behavior === 'lazy' ? 70 : 80) * (f.interest > 0.7 ? 1.25 : 0.72);
       f.x += ((dx / (dist || 1)) * sp2 + cur.fishVx) * dt; f.y += (dy / (dist || 1)) * sp2 * dt;
       f.dir = dx >= 0 ? 1 : -1;
       if (dist < 52) {
+        if (!f.nibbleNeed) f.nibbleNeed = rng.range(1.4, 2.6) / bait * (f.interest > 0.7 ? 0.75 : 1); // rolled once per approach
         f.nibbleT += dt;
         if (f.nibbleT > 0.45 && rng() < dt * 0.5 * bait) audio.nibble();
-        if (canBite(G.mode, G.panel, G.paused) && f.nibbleT > rng.range(0.7, 1.6) / bait) { startBite(f); return; }
-      } else f.nibbleT = Math.max(0, f.nibbleT - dt);
+        if (canBite(G.mode, G.panel, G.paused) && f.nibbleT > f.nibbleNeed) { f.nibbleNeed = 0; startBite(f); return; }
+      } else { f.nibbleT = Math.max(0, f.nibbleT - dt); if (dist > 110) f.nibbleNeed = 0; }
       if (f.interest <= 0 && dist > 190) f.state = 'swim';
       f.interest = Math.max(0, f.interest - dt * 0.05);
     } else if (f.state === 'flee') {
-      f.x += (f.dir * 230 + cur.fishVx) * dt; f.y += (DEPTH_Y[sp.depth] - f.y) * dt * 0.8;
+      const adt = reduced ? dt * 0.25 : dt;
+      f.x += (f.dir * 230 + cur.fishVx) * adt; f.y += (DEPTH_Y[sp.depth] - f.y) * adt * 0.8;
       f.fleeT -= dt; if (f.fleeT <= 0) f.state = 'swim';
     } else {
       f.state = 'swim';
       f.wanderT -= dt;
       if (f.wanderT <= 0) { f.wanderT = rng.range(2.5, 6); if (rng() < 0.4) { f.dir *= -1; f.bank = f.dir * 0.38; } }
-      f.x += (f.dir * f.speed + cur.fishVx) * dt; // the current carries swimmers
+      f.x += (f.dir * f.speed + cur.fishVx) * (reduced ? dt * 0.25 : dt); // current carries swimmers
       f.y += (DEPTH_Y[sp.depth] + Math.sin(G.time * 0.6 + f.phase) * 26 - f.y) * dt * 0.5;
     }
     if (f.x < 345) { f.x = 345; if (f.dir < 0) f.bank = 0.38; f.dir = 1; }
@@ -311,7 +323,7 @@ function updateRings(dt) {
 }
 
 function update(dt) {
-  G.time += dt;
+  G.time += dt * (reduced ? 0.12 : 1); // ambient animation clock slows; gameplay dt unchanged
   if (G.toast) { G.toast.t -= dt; if (G.toast.t <= 0) G.toast = null; }
   if (G.flash) G.flash.a -= dt * 0.9;
   for (const p of G.particles) {
@@ -324,6 +336,7 @@ function update(dt) {
   audio.musicTick(performance.now() / 1000);
   if (G.golden) { G.golden.t -= dt; if (goldenExpired(G.golden, G.mode)) endGolden(); }
   G.ringCooldown = Math.max(0, G.ringCooldown - dt);
+  G.quietT += dt;
   updateRings(dt);
   updateFish(dt);
 
@@ -337,7 +350,7 @@ function update(dt) {
     const u = Math.min(1, c.t);
     G.lure.x = c.fromX + (c.toX - c.fromX) * u;
     G.lure.y = c.fromY + (SURFACE - c.fromY) * u - Math.sin(u * Math.PI) * 110;
-    if (u >= 1) { G.mode = 'lure'; G.lure.y = SURFACE + 14; splash(G.lure.x, SURFACE, 18); audio.splash(1); }
+    if (u >= 1) { G.mode = 'lure'; G.quietT = 0.8; G.lure.y = SURFACE + 14; splash(G.lure.x, SURFACE, 18); audio.splash(1); }
   } else if (G.mode === 'lure') {
     const kx = (G.keys.ArrowRight ? 1 : 0) - (G.keys.ArrowLeft ? 1 : 0);
     const ky = (G.keys.ArrowDown ? 1 : 0) - (G.keys.ArrowUp ? 1 : 0);
@@ -469,6 +482,24 @@ function stageShot(name) {
     G.rings.push({ x: 700, y: 500, r: 240, max: 340, hit: new Set() });
   }
 }
+
+// Read-only state snapshot for automated playthrough tests. No setters, no
+// gameplay effect; harmless in production.
+window.__tidebell = () => ({
+  mode: G.mode, panel: G.panel, paused: G.paused, reduced: G.reduced,
+  coins: G.save.coins, spot: G.save.spot, phase: G.save.phase, casts: G.save.casts,
+  totalCaught: G.save.totalCaught, combo: G.combo, muted: G.save.muted,
+  ledger: G.save.ledger.map(c => ({ ...c })), owned: [...G.save.owned],
+  unlocked: [...G.save.unlocked], orders: G.save.orders.map(o => ({ ...o })),
+  golden: G.golden ? { ...G.golden } : null, bestGolden: G.save.bestGolden,
+  lure: { ...G.lure }, aim: { ...G.aimPoint }, biteT: G.biteT, holding: G.holding,
+  duel: G.duel ? { tension: G.duel.tension, state: G.duel.state, dist: G.duel.dist, result: G.duel.result } : null,
+  lastCatch: G.lastCatch ? { ...G.lastCatch } : null,
+  fish: G.fish.map(f => ({ sp: f.sp, x: f.x, y: f.y, state: f.state, behavior: SPECIES[f.sp].behavior, reveal: f.reveal })),
+  buttons: G.buttons.map(b => ({ ...b })),
+  focusAction: G.focusAction, focusVisible: G.focusVisible,
+  audio: { ctxState: audio.ctx ? audio.ctx.state : 'none', gain: audio.master ? audio.master.gain.value : null },
+});
 
 ensureOrders();
 if (SHOT) stageShot(SHOT); else spawnFish();

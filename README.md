@@ -7,8 +7,8 @@
 Your lure is a small brass bell. Cast it into dark water, then **ring it**: a sonar
 ring rolls outward, fish fade from shadow into species, and every species answers
 the bell differently — curious fish turn toward it (heart), shy fish dart away
-(eye), bold predators charge it (bolt), lazy fish only stir for a close ring
-(moon). Steer the bell, read the water, hook the bite, then win the tension duel:
+(eye) but creep back to a quiet, un-rung bell, bold predators charge it
+(bolt), lazy fish only stir for a close ring (moon). Steer the bell, read the water, hook the bite, then win the tension duel:
 hold to reel, release through the telegraphed surge, keep the needle in the green.
 
 ## The honest equation

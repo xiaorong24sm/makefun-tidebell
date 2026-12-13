@@ -12,18 +12,18 @@ export const PHASES = [
 // scenery: reed | lantern | kelp | chapel | ice | trench
 export const SPOTS = [
   { id: 'reed',    name: 'Reed Shallows',   short: 'Reeds',   scenery: 'reed',    unlock: 0,    cur: [1, 0.25], water: ['#2e8f86', '#166b6e', '#0a3f4d'], bed: '#274d3d', far: '#1d5c52', near: '#123c36' },
-  { id: 'lantern', name: 'Lantern Pier',    short: 'Pier',    scenery: 'lantern', unlock: 150,  cur: [1, 0.72], water: ['#3a7ca8', '#1f567e', '#0d3355'], bed: '#3d3428', far: '#274b66', near: '#16324a' },
-  { id: 'kelp',    name: 'Kelp Cathedral',  short: 'Kelp',    scenery: 'kelp',    unlock: 400,  cur: [-1, 0.45], water: ['#2f9e7a', '#15705c', '#073f3c'], bed: '#1e4034', far: '#14594a', near: '#0a3830' },
-  { id: 'chapel',  name: 'Sunken Chapel',   short: 'Chapel',  scenery: 'chapel',  unlock: 800,  cur: [1, 0.35], water: ['#4a6fa5', '#2b4a78', '#12294d'], bed: '#2c2c38', far: '#31456b', near: '#1a2a47' },
-  { id: 'ice',     name: 'Ice Shelf',       short: 'Ice',     scenery: 'ice',     unlock: 1400, cur: [-1, 0.60], water: ['#6fc3d8', '#3d8fb4', '#17597e'], bed: '#9fc6d4', far: '#7fb2c9', near: '#4d84a3' },
-  { id: 'trench',  name: 'Midnight Trench', short: 'Trench',  scenery: 'trench',  unlock: 2400, cur: [1, 0.85], water: ['#1d3a6e', '#10234d', '#050d26'], bed: '#10182e', far: '#16264a', near: '#0a142e' },
+  { id: 'lantern', name: 'Lantern Pier',    short: 'Pier',    scenery: 'lantern', unlock: 250,  cur: [1, 0.72], water: ['#3a7ca8', '#1f567e', '#0d3355'], bed: '#3d3428', far: '#274b66', near: '#16324a' },
+  { id: 'kelp',    name: 'Kelp Cathedral',  short: 'Kelp',    scenery: 'kelp',    unlock: 650,  cur: [-1, 0.45], water: ['#2f9e7a', '#15705c', '#073f3c'], bed: '#1e4034', far: '#14594a', near: '#0a3830' },
+  { id: 'chapel',  name: 'Sunken Chapel',   short: 'Chapel',  scenery: 'chapel',  unlock: 1200,  cur: [1, 0.35], water: ['#4a6fa5', '#2b4a78', '#12294d'], bed: '#2c2c38', far: '#31456b', near: '#1a2a47' },
+  { id: 'ice',     name: 'Ice Shelf',       short: 'Ice',     scenery: 'ice',     unlock: 2000, cur: [-1, 0.60], water: ['#6fc3d8', '#3d8fb4', '#17597e'], bed: '#9fc6d4', far: '#7fb2c9', near: '#4d84a3' },
+  { id: 'trench',  name: 'Midnight Trench', short: 'Trench',  scenery: 'trench',  unlock: 3200, cur: [1, 0.85], water: ['#1d3a6e', '#10234d', '#050d26'], bed: '#10182e', far: '#16264a', near: '#0a142e' },
 ];
 
 export const RARITY = {
   common:    { name: 'Common',    stars: 1, base: 12,  weight: 46 },
-  fine:      { name: 'Fine',      stars: 2, base: 38,  weight: 30 },
-  rare:      { name: 'Rare',      stars: 3, base: 130, weight: 17 },
-  legendary: { name: 'Legendary', stars: 4, base: 620, weight: 7 },
+  fine:      { name: 'Fine',      stars: 2, base: 38,  weight: 26 },
+  rare:      { name: 'Rare',      stars: 3, base: 115, weight: 12 },
+  legendary: { name: 'Legendary', stars: 4, base: 500, weight: 1.5 },
 };
 
 // behavior: curious (turns to the bell) | shy (darts away) | bold (charges) | lazy (slow drift, needs close ring)
@@ -81,9 +81,9 @@ export const SPECIES = [
 // kind: rod (reel power + line strength), bell (ring radius + reveal time), bait (attraction + rare luck)
 export const GEAR = [
   { id: 'rod1', kind: 'rod',  name: 'Willow Rod',    price: 0,    power: 1.00, desc: 'A bendy starter rod.' },
-  { id: 'rod2', kind: 'rod',  name: 'Bamboo Rod',    price: 120,  power: 1.25, desc: 'Reels 25% faster.' },
-  { id: 'rod3', kind: 'rod',  name: 'Carbon Rod',    price: 450,  power: 1.55, desc: 'Reels 55% faster.' },
-  { id: 'rod4', kind: 'rod',  name: 'Tidecaller Rod',price: 1200, power: 1.90, desc: 'Reels 90% faster.' },
+  { id: 'rod2', kind: 'rod',  name: 'Bamboo Rod',    price: 120,  power: 1.25, desc: 'Reels faster, steadier line.' },
+  { id: 'rod3', kind: 'rod',  name: 'Carbon Rod',    price: 450,  power: 1.55, desc: 'Reels much faster, calmer tension.' },
+  { id: 'rod4', kind: 'rod',  name: 'Tidecaller Rod',price: 1200, power: 1.90, desc: 'The surge barely moves your line.' },
   { id: 'bel1', kind: 'bell', name: 'Tin Bell',      price: 0,    power: 1.00, desc: 'A soft ring, short reveal.' },
   { id: 'bel2', kind: 'bell', name: 'Brass Bell',    price: 100,  power: 1.35, desc: 'Ring +35%. Heavier: resists current.' },
   { id: 'bel3', kind: 'bell', name: 'Silver Chime',  price: 400,  power: 1.70, desc: 'Ring +70%, long reveal, holds in current.' },
@@ -120,7 +120,7 @@ export const formOf = (sp) => FORM[sp.name] || sp.shape;
 
 export const BEHAVIOR = {
   curious: { icon: 'heart', label: 'Curious: turns to the bell' },
-  shy:     { icon: 'eye',   label: 'Shy: darts from the ring' },
+  shy:     { icon: 'eye',   label: 'Shy: flees the ring, creeps to a quiet bell' },
   bold:    { icon: 'bolt',  label: 'Bold: charges the bell' },
   lazy:    { icon: 'moon',  label: 'Lazy: needs a close ring' },
 };
