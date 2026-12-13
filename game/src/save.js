@@ -12,7 +12,7 @@ export function freshSave() {
   ledger: [],
   orderCursor: 0,
   orders: [],
-  totalCaught: 0,bestGolden: 0,muted: false,volume: 0.8,
+  totalCaught: 0,bestGolden: 0,muted: false,
   medals: [],tales: [],
   daily: { date: '' },
   stats: { legendary: 0,trophy: 0,shy: 0,bold: 0,rare: 0,night: 0,strong: 0,
@@ -42,7 +42,6 @@ export function deserialize(text) {
   out.bestGolden = intIn(raw.bestGolden,0,1e9,0);
   out.orderCursor = intIn(raw.orderCursor,0,1e9,0);
   out.muted = raw.muted === true;
-  out.volume = max(0,min(1,fin(raw.volume,0.8)));
   out.unlocked = Array.isArray(raw.unlocked)
    ? [true,...[1,2,3,4,5,6,7].map(i => raw.unlocked[i] === true)] : base.unlocked;
   if (!out.unlocked[out.spot]) out.spot = 0;

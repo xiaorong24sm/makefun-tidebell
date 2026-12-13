@@ -300,6 +300,16 @@ export function unlockSpot(save,i) {
  return { ok: true,reason: 'unlocked',spot };
 }
 export const canOpenPanel = (mode) => mode !== 'duel' && mode !== 'bite' && mode !== 'cast';
+// Open panel is modal: no spot switch/buy from behind it.
+export const modalAllows = (panel, action) =>
+ !panel || /^(tab:|buy:|equip:|close-panel$|sell-all$|mute$)/.test(action);
+// Free-swim gait per temperament (mean near 1; approach untouched).
+export function swimGait(behavior, t, phase = 0) {
+ const s = Math.sin(t * (behavior === 'bold' ? 3.1 : behavior === 'curious' ? 2.2 : behavior === 'shy' ? 1.4 : 0.9) + phase);
+ return behavior === 'shy' ? (s > 0.55 ? 1.9 : 0.45)
+  : behavior === 'bold' ? 1.15 + 0.25 * s
+  : behavior === 'curious' ? 1 + 0.35 * s : 0.72 + 0.2 * s;
+}
 export const goldenExpired = (golden,mode) =>
  !!golden && golden.t <= 0 && mode !== 'duel' && mode !== 'bite' && mode !== 'caught';
 export function nextFocus(idx,len,dir) {
