@@ -44,7 +44,9 @@ you the next phase and whether the current is easing or building. Every catch
 grades S / M / L / TROPHY: the grade rides on the catch card and ledger, a
 trophy pays a +35% bonus and crowns its journal entry beside your best weight.
 Sell the day's crate from the ledger (the settlement total is priced on the
-panel and on every catch banner: +N coins, TROPHY +35%, NEW STAMP), finish
+panel and on every catch banner: +N coins, TROPHY +35%, NEW STAMP; the ledger
+also breaks the crate down by rarity, names the best fish's share, and shows
+order, Daily Tide and collection progress beside the sell button), finish
 orders and the Daily Tide for bonus coins, chase the 24 medals and 24 Harbor
 Tales in their panels, buy gear
 that changes the rules, not just power: Swift Reel (+25% reel, hotter tension),
