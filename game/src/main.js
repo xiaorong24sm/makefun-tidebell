@@ -1,5 +1,5 @@
 import { SPOTS, SPECIES, PHASES, GEAR, MEDALS } from './data.js';
-import { makeRng, rollWeight, catchValue, pickSpecies, newDuel, stepDuel, orderAt,
+import { makeRng, rollWeight, catchValue, expectedCatchValue, addCoins, pickSpecies, newDuel, stepDuel, orderAt,
  buyGear, equipGear, sellLedger, unlockSpot, canOpenPanel, goldenExpired, nextFocus,
  gradeOf, currentAt, applyDrift, ringHits, canBite, ensureVariety,
  awardMedals, awardTales, collection, pinDaily, localDateStr, claimDaily, queueToast, ageToasts, fxMods, gearFx,
@@ -34,6 +34,8 @@ audio.muted = save.muted; audio.phase = save.phase;
 awardMedals(save); awardTales(save); persist(); // pin + any migration awards
 const gearPower = (kind) => (GEAR.find(g => g.id === save.equipped[kind]) || { power: 1 }).power;
 const gFx = (kind) => gearFx(save.equipped[kind]);
+const deepMul = (sp) => gFx('rod') === 'deep' && sp.depth === 2 ? 1.25 : 1;
+const estValue = (sp) => expectedCatchValue(sp,fxMods(gFx('bait')).size || 0,deepMul(sp)); // price tag
 const DEPTH_Y = [302, 448, 590];
 const { max, min } = Math;
 const clamp = (v, a, b) => max(a, min(b, v));
@@ -143,7 +145,7 @@ function endDuel(result) {
  audio.creak(0, false);
  if (result === 'landed') {
   const kg = rollWeight(sp, rng, fxMods(gFx('bait')).size || 0),
-   value = catchValue(sp, kg, gFx('rod') === 'deep' && sp.depth === 2 ? 1.25 : 1), grade = gradeOf(sp, kg);
+   value = catchValue(sp, kg, deepMul(sp)), grade = gradeOf(sp, kg);
   const isNew = !save.journal[f.sp];
   const rec = save.journal[f.sp] || { count: 0, bestKg: 0, trophy: false };
   rec.count++; rec.bestKg = max(rec.bestKg, kg);
@@ -151,7 +153,7 @@ function endDuel(result) {
   save.journal[f.sp] = rec;
   save.ledger.push({ sp: f.sp, kg, value, grade: grade.id });
   if (save.ledger.length > 60) { const old = save.ledger.shift();
-   save.coins = min(1e9,save.coins + old.value); save.stats.sold += old.value;
+   addCoins(save,old.value); save.stats.sold += old.value;
    toast(`Crate full: oldest fish auto-sold +${old.value}c. Sell soon!`,3.4); }
   G.landT = reduced ? 0.4 : 1; G.leap = { x: G.hooked.x, y: G.hooked.y, sp: f.sp, scale: f.scale }; ripple(210, 1.4);
   save.totalCaught++;
@@ -176,7 +178,7 @@ function endDuel(result) {
   for (const o of save.orders) {
    if (o.sp === f.sp && o.got < o.count) {
     o.got++;
-    if (o.got >= o.count) { save.coins = min(1e9, save.coins + o.bonus); save.stats.orders++;
+    if (o.got >= o.count) { addCoins(save,o.bonus); save.stats.orders++;
      toast(`Order complete: +${o.bonus} coins!`); audio.coin(); }
    }
   }
@@ -203,7 +205,7 @@ function endDuel(result) {
   splash(76, SURFACE - 34, 22, '#ffe9a8', 80); splash(210, SURFACE, 18);
   say(`Caught a ${grade.name} grade ${sp.name}, ${kg.toFixed(2)} kilograms, worth ${value} coins.`);
  } else {
-  const lost = catchValue(sp, (sp.kg[0] + sp.kg[1]) / 2);
+  const lost = estValue(sp);
   const msgs = { snapped: `SNAPPED! -${lost}c fish + bait lost. Release through surges.`,
    slipped: `SLACK SLIP! -${lost}c gone. Keep tension in the green.`,
    escaped: `ESCAPED! -${lost}c to deep water.` };
@@ -298,7 +300,7 @@ function doButton(action) {
 function endGolden() {
  if (!G.golden) return;
  const bonus = Math.floor(G.golden.score / 8);
- save.coins = min(1e9, save.coins + bonus);
+ addCoins(save,bonus);
  save.bestGolden = max(save.bestGolden, G.golden.score);
  toast(`Golden Hour over: score ${G.golden.score} vs par 500, ${G.golden.caught} fish, +${bonus} coins. Best ${save.bestGolden}.`, 4);
  G.golden = null; G.combo = 1; audio.fanfare(false); checkMedals(); persist();
@@ -438,7 +440,7 @@ function update(dt) {
   G.hooked.x = G.hookedFish.x + Math.sin(G.time * 22) * 5;
   G.hooked.y = G.hookedFish.y + Math.cos(G.time * 19) * 4;
   if (G.biteT > 0.95) {
-   toast(`Too slow - it spat the bell out. -${catchValue(SPECIES[G.hookedFish.sp], (SPECIES[G.hookedFish.sp].kg[0] + SPECIES[G.hookedFish.sp].kg[1]) / 2)}c missed.`);
+   toast(`Too slow - it spat the bell out. -${estValue(SPECIES[G.hookedFish.sp])}c missed.`);
    G.combo = 1; G.hookedFish.state = 'flee'; G.hookedFish.fleeT = 1.4;
    G.hookedFish = null; G.mode = 'aim';
   }

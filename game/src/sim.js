@@ -48,6 +48,17 @@ export function catchValue(sp,kg,mul = 1) {
  const mid = (sp.kg[0] + sp.kg[1]) / 2;
  return max(3,Math.round(RARITY[sp.rarity].base * (0.55 + 0.75 * ((+kg || sp.kg[0]) / mid)) * gradeOf(sp,kg).mult * (mul > 0 ? mul : 1)));
 }
+// Mean catchValue over the real rollWeight law (t = u^e). The price tag
+// quotes this, not midpoint weight, which overstates ~9% (heavy = rarer).
+export function expectedCatchValue(sp,bias = 0,mul = 1) {
+ const e = max(0.7,1.6 - (bias || 0)); let sum = 0;
+ for (let i = 0; i < 48; i++) {
+  const t = Math.pow((i + 0.5) / 48,e);
+  sum += catchValue(sp,sp.kg[0] + (sp.kg[1] - sp.kg[0]) * t,mul);
+ }
+ return Math.round(sum / 48);
+}
+export const addCoins = (save,n) => { save.coins = min(1e9,(save.coins || 0) + n); }; // coin cap
 export const TIDE_FACTOR = [0.80,0.55,1.00,1.15];
 export function currentAt(spotIdx,phaseIdx,bellPower = 1,baitPower = 1) {
  const spot = SPOTS[max(0,min(SPOTS.length - 1,spotIdx | 0))];
@@ -267,7 +278,7 @@ export function claimDaily(save,spIdx,spotIdx,phaseIdx,dateStr) {
  if (spIdx !== daily.sp || spotIdx !== daily.spot || phaseIdx !== daily.phase)
   return fail('miss',{ daily });
  save.daily.date = dateStr; // keep the pin: chip keeps naming the caught fish
- save.coins = min(1e9,(save.coins || 0) + daily.bonus);
+ addCoins(save,daily.bonus);
  if (!save.stats) save.stats = {};
  save.stats.daily = (save.stats.daily || 0) + 1;
  return { ok: true,bonus: daily.bonus,daily };
@@ -289,7 +300,7 @@ export function equipGear(save,gearId) {
 export function sellLedger(save) {
  const total = save.ledger.reduce((a,c) => a + (c.value > 0 ? c.value : 0),0);
  if (!save.ledger.length || total <= 0) return fail('empty',{ total: 0 });
- save.coins = min(1e9,(save.coins || 0) + total); save.ledger = [];
+ addCoins(save,total); save.ledger = [];
  return { ok: true,reason: 'sold',total };
 }
 export function unlockSpot(save,i) {
@@ -324,8 +335,12 @@ export function queueToast(q,item) {
  if (q.length >= 6) { // full: evict oldest plain toast, else oldest unlock
   const stale = q.findIndex(x => !x.medal);
   if (stale >= 0) q.splice(stale,1);
-  else if (item.medal) q.splice(0,1);
-  else return q;
+  else if (item.medal) { // 6 unlocks queued: fold extras into last, count kept
+   const last = q[q.length - 1]; last.more = (last.more || 0) + 1;
+   last.text = last.text.replace(/ \+\d+ more unlocks? \(see Medals\/Tales\)$/,'')
+    + ` +${last.more} more unlock${last.more > 1 ? 's' : ''} (see Medals/Tales)`;
+   return q;
+  } else return q;
  }
  if (item.medal) q.splice(q.filter(x => x.medal).length,0,item); // unlocks first, FIFO
  else q.push(item);
