@@ -467,13 +467,14 @@ function scenery(ctx, G) {
   }
   rs(ctx);
  }
- [['SHALLOW', 302], ['MID', 448], ['DEEP', 590]].forEach(([label, y]) => {
-  bp(ctx); ctx.roundRect(14, y - 13, 86, 26, 13);
+ // DEEP pill clears the gear box
+ [['SHALLOW', 302, 14], ['MID', 448, 14], ['DEEP', 558, 14]].forEach(([label, y, x]) => {
+  bp(ctx); ctx.roundRect(x, y - 13, 86, 26, 13);
   ink(ctx, '#0614228c'); fl(ctx);
   pen(ctx, '#ffffff33', 1); st(ctx);
   ink(ctx, '#ffffffbf');
-  bp(ctx); mv(ctx, 100, y); ln(ctx, 112, y - 5); ln(ctx, 112, y + 5); cf(ctx);
-  text(ctx, label, 57, y + 1, 12, '#ffffffe0', 'center', 800);
+  bp(ctx); mv(ctx, x + 86, y); ln(ctx, x + 98, y - 5); ln(ctx, x + 98, y + 5); cf(ctx);
+  text(ctx, label, x + 43, y + 1, 12, '#ffffffe0', 'center', 800);
  });
  drawSpotProps(ctx, G, spot);
  ink(ctx, spot.bed);

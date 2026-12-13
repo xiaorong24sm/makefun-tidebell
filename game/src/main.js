@@ -476,6 +476,7 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('pointerdown', (e) => {
  if (e.button !== 0) return; // right/middle click never casts, buys or reels
  const p = toGame(e); G.mouse = p; G.focusVisible = false;
+ if (G.mode === 'aim') G.aimPoint = { x: clamp(p.x, 380, 1110), y: clamp(p.y, 248, 622) }; // tap = aim
  const btn = (G.mode === 'bite' || G.mode === 'duel') ? null
   : [...G.buttons].reverse().find(b => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
  if (btn) { doButton(btn.action); return; }
@@ -504,8 +505,7 @@ on('keydown', (e) => {
  else if (e.code === 'Escape') {
   if (G.panel) closePanel();
   else { G.paused = !G.paused; if (G.paused) { G.holding = false; audio.creak(0, false); }
-   else { G.holding = !!(G.keys.Space || G.ptrHold);
-    if (G.keys.Space && (G.mode === 'bite' || G.mode === 'caught')) primaryAction(); } }
+   else G.holding = !!(G.keys.Space || G.ptrHold); } // fresh press to hook
  }
  else if (e.code === 'KeyM') toggleMute();
  else if (e.code === 'KeyH') {
