@@ -89,14 +89,18 @@ and stamp all 48 silhouettes into the journal. Progress saves locally.
 | Click / Space | Cast, ring, hook (context) |
 | Hold Click / Space | Reel during the duel |
 | Arrow keys | Nudge aim / steer bell |
-| 1–8 | Travel to a spot (locked spots show their price) |
+| 1–8 | Travel to a spot (locked spots show their price; panel must be closed) |
+| Tab + Enter | Move button focus / activate (focus stays inside an open panel) |
 | H | Help panel |
 | M | Mute |
 | Esc | Close panel / pause |
 
 Synthesized WebAudio throughout: the bell's inharmonic ring, water ambience,
 reel clicks, a tension creak that rises with the line load, and a generative
-plucked loop that changes with the day phase. Reduced-motion is respected.
+plucked loop that changes with the day phase. Reduced-motion is respected. Panels are modal — spot chips, digit keys and
+Golden Hour cannot act from behind an open panel, and HUD buttons never eat
+a bite/duel press. Free-swimming fish move by temperament: curious pulse,
+shy dart-and-freeze, bold drive, lazy glide.
 
 ## Source layout
 

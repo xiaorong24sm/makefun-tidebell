@@ -3,7 +3,7 @@ import { makeRng, rollWeight, catchValue, pickSpecies, newDuel, stepDuel, orderA
  buyGear, equipGear, sellLedger, unlockSpot, canOpenPanel, goldenExpired, nextFocus,
  gradeOf, currentAt, applyDrift, ringHits, canBite, ensureVariety,
  awardMedals, awardTales, collection, pinDaily, localDateStr, claimDaily, queueToast, ageToasts, fxMods, gearFx,
- revealRate, calmRadius, ringReaction, driftVx } from './sim.js';
+ revealRate, calmRadius, ringReaction, driftVx, modalAllows, swimGait } from './sim.js';
 import { loadSave, storeSave, freshSave } from './save.js';
 import { AudioEngine } from './audio.js';
 import { render, W, H, SURFACE } from './render.js';
@@ -27,10 +27,10 @@ const G = {
  lastCatch: null, combo: 1, golden: null, toast: null, toasts: [], flash: null,
  daily: pinDaily(save0,localDateStr()), dailyT: 0,
  holding: false, ptrHold: false, ptrs: new Set(), keys: {}, reelClickT: 0, prevDuelState: 'calm', shot: !!SHOT,
- focusIdx: -1, focusAction: null, focusVisible: false, inputLockT: 0, landT: 0, quietT: 9, ripples: [], leap: null, tideT: 0,
+ focusAction: null, focusVisible: false, inputLockT: 0, landT: 0, quietT: 9, ripples: [], leap: null, tideT: 0,
 };
 const save = G.save;
-audio.muted = save.muted; audio.volume = save.volume; audio.phase = save.phase;
+audio.muted = save.muted; audio.phase = save.phase;
 awardMedals(save); awardTales(save); persist(); // pin + any migration awards
 const gearPower = (kind) => (GEAR.find(g => g.id === save.equipped[kind]) || { power: 1 }).power;
 const gFx = (kind) => gearFx(save.equipped[kind]);
@@ -225,6 +225,8 @@ function primaryAction() {
 }
 function setSpot(i) {
  if (G.paused) return;
+ if (G.panel) { toast('Close the panel first (Esc), then pick a spot.'); return; }
+ if (G.mode === 'title' || G.mode === 'caught') { toast(G.mode === 'title' ? 'Start fishing first.' : 'Keep fishing first.'); return; }
  if (!canOpenPanel(G.mode)) { toast('Land this fish first!'); return; }
  if (G.inputLockT > 0) return;
  if (i === save.spot && save.unlocked[i]) { G.panel = null; return; }
@@ -237,8 +239,19 @@ function setSpot(i) {
  spawnFish(); persist();
  say(`Now fishing ${SPOTS[i].name}, ${PHASES[save.phase].name}.`);
 }
+function focusLabel(a) { // spoken name, never a raw action id
+ const i = a.indexOf(':'), id = a.slice(i + 1);
+ if (a.startsWith('spot:')) return `${SPOTS[id].name} spot${save.unlocked[id] ? '' : `, locked, ${SPOTS[id].unlock} coins`}`;
+ if (a.startsWith('tab:')) return `${id} tab`;
+ if (i > 0) { const g = GEAR.find(x => x.id === id);
+  return g ? `${a.startsWith('buy') ? 'Buy' : 'Equip'} ${g.name}` : a; }
+ return { play: 'Start fishing', continue: 'Keep fishing', golden: 'Golden Hour',
+  'sell-all': 'Sell all fish', 'close-panel': 'Close panel', resume: 'Resume',
+  mute: save.muted ? 'Unmute' : 'Mute' }[a] || a;
+}
 function doButton(action) {
  if (G.paused && action !== 'resume' && action !== 'mute') return;
+ if (!modalAllows(G.panel, action)) { toast('Close the panel first (Esc).'); return; }
  audio.ensure(); audio.ui();
  const menuAction = /^(spot:|tab:|buy:|equip:|shop$|journal$|orders$|ledger$|medals$|tales$|golden$|sell-all$|play$|continue$)/.test(action);
  if (menuAction && !canOpenPanel(G.mode)) { toast('Land this fish first!'); return; }
@@ -269,7 +282,7 @@ function doButton(action) {
    persist(); break;
   }
   case 'golden':
-   if (G.panel && !G.golden) toast('Close the panel to start Golden Hour.');
+   if (G.mode === 'title' || G.mode === 'caught') toast('Keep fishing first.');
    else if (G.golden) endGolden();
    else { G.golden = { t: 90, score: 0, caught: 0 }; G.combo = 1; if (G.mode === 'title') { G.mode = 'aim'; spawnFish(); } toast('Golden Hour: 90 seconds. Perfect hooks raise your combo!'); }
    break;
@@ -329,7 +342,7 @@ function updateFish(dt) {
    f.state = 'swim';
    f.wanderT -= dt;
    if (f.wanderT <= 0) { f.wanderT = rng.range(2.5, 6); if (rng() < 0.4) { f.dir *= -1; f.bank = f.dir * 0.38; } }
-   f.x += (f.dir * f.speed + cur.fishVx) * (reduced ? dt * 0.25 : dt);
+   f.x += (f.dir * f.speed * swimGait(bh, G.time, f.phase) + cur.fishVx) * (reduced ? dt * 0.25 : dt);
    f.y += (DEPTH_Y[sp.depth] + Math.sin(G.time * 0.6 + f.phase) * 26 - f.y) * dt * 0.5;
   }
   if (f.x < 345) { f.x = 345; if (f.dir < 0) f.bank = 0.38; f.dir = 1; }
@@ -453,12 +466,13 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('pointerdown', (e) => {
  if (e.button !== 0) return; // right/middle click never casts, buys or reels
  const p = toGame(e); G.mouse = p; G.focusVisible = false;
- const btn = [...G.buttons].reverse().find(b => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
+ const btn = (G.mode === 'bite' || G.mode === 'duel') ? null
+  : [...G.buttons].reverse().find(b => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
  if (btn) { doButton(btn.action); return; }
  G.ptrs.add(e.pointerId); G.ptrHold = true; G.holding = !G.paused && !G.panel;
  if (G.mode !== 'duel') primaryAction();
 });
-const dropHold = () => { G.keys = {}; G.ptrs.clear(); G.ptrHold = G.holding = false;
+const dropHold = () => { G.keys = {}; G.ptrs.clear(); G.ptrHold = G.holding = false; audio.creak(0, false);
  if (G.mode === 'duel' || G.mode === 'bite') G.paused = true; }; // blur pauses the fight
 for (const ev of ['pointerup', 'pointercancel']) on(ev, (e) => { G.ptrs.delete(e.pointerId);
  G.ptrHold = G.ptrs.size > 0; G.holding = G.ptrHold || !!G.keys.Space; });
@@ -469,15 +483,17 @@ on('keydown', (e) => {
  G.keys[e.code] = true;
  if (e.code === 'Tab') {
   e.preventDefault();
-  G.focusIdx = nextFocus(G.focusIdx, G.buttons.length, e.shiftKey ? -1 : 1);
-  G.focusAction = G.buttons[G.focusIdx] ? G.buttons[G.focusIdx].action : null;
+  const list = (G.mode === 'bite' || G.mode === 'duel') ? [] : G.buttons.filter(b => modalAllows(G.panel, b.action) &&
+   (!G.paused || b.action === 'resume' || b.action === 'mute'));
+  const fi = nextFocus(list.findIndex(b => b.action === G.focusAction), list.length, e.shiftKey ? -1 : 1);
+  G.focusAction = list[fi] ? list[fi].action : null;
   G.focusVisible = true;
-  if (G.buttons[G.focusIdx]) say(`Button: ${G.focusAction}`);
+  if (G.focusAction) say(`Button: ${focusLabel(G.focusAction)}`);
  }
  else if (e.code === 'Space') { e.preventDefault(); G.holding = !G.paused && !G.panel; G.focusVisible = false; if (G.mode !== 'duel') primaryAction(); }
  else if (e.code === 'Escape') {
   if (G.panel) { G.panel = null; G.inputLockT = 0.22; }
-  else { G.paused = !G.paused; if (G.paused) G.holding = false;
+  else { G.paused = !G.paused; if (G.paused) { G.holding = false; audio.creak(0, false); }
    else { G.holding = !!(G.keys.Space || G.ptrHold);
     if (G.keys.Space && (G.mode === 'bite' || G.mode === 'caught')) primaryAction(); } }
  }

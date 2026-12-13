@@ -107,7 +107,6 @@ export const ORDERS = [
  [32,2,200],[46,1,340],[1,4,55],[10,1,220],
  [16,1,240],[22,1,260],[28,1,300],[34,1,340],
 ].map(([sp,count,bonus]) => ({ sp,count,bonus }));
-export const formOf = (sp) => sp.shape;
 const M=(id,name,desc,icon,stat,target)=>({id,name,desc,icon,stat,target});
 // ---- collection: 24 medals + 24 harbor tales (+48 stamps = 96) ----
 export const MEDALS = [
