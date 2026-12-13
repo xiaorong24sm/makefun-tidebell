@@ -73,7 +73,8 @@ export class AudioEngine {
     if (perfect) { this.tone(1760, 0.24, { type: 'triangle', gain: 0.14, delay: 0.07 }); this.bell(1.4); }
   }
   reelClick() { this.noise(0.03, { gain: 0.045, freq: 2600, q: 3 }); }
-  surgeWarn() { this.tone(520, 0.14, { type: 'square', gain: 0.045 }); this.tone(520, 0.14, { type: 'square', gain: 0.045, delay: 0.18 }); }
+  surgeWarn(big) { const f = big ? 392 : 520; this.tone(f, 0.14, { type: 'square', gain: 0.045 }); this.tone(f, 0.14, { type: 'square', gain: 0.045, delay: 0.18 }); if (big) this.tone(f, 0.16, { type: 'square', gain: 0.05, delay: 0.36 }); }
+  feint() { this.tone(660, 0.12, { type: 'triangle', gain: 0.05, slide: -260 }); } // fake-out: pitch falls away
   snap() { this.noise(0.12, { gain: 0.2, freq: 3200, q: 1 }); this.tone(220, 0.4, { gain: 0.12, slide: -140 }); }
   coin() { this.tone(1568, 0.1, { type: 'triangle', gain: 0.1 }); this.tone(2093, 0.22, { type: 'triangle', gain: 0.1, delay: 0.07 }); }
   fanfare(legendary) {

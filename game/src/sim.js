@@ -40,7 +40,7 @@ export function catchValue(sp, kg) {
 // resists lure drift; stronger bait makes fish hold against the flow.
 export const TIDE_FACTOR = [0.80, 0.55, 1.00, 1.15]; // Dawn Noon Dusk Night
 export function currentAt(spotIdx, phaseIdx, bellPower = 1, baitPower = 1) {
-  const spot = SPOTS[Math.max(0, Math.min(5, spotIdx | 0))];
+  const spot = SPOTS[Math.max(0, Math.min(SPOTS.length - 1, spotIdx | 0))];
   const phase = ((phaseIdx | 0) % 4 + 4) % 4;
   const [dir, strength] = spot.cur;
   const flow = strength * TIDE_FACTOR[phase];
@@ -81,15 +81,44 @@ export function pickSpecies(spotIdx, phaseIdx, baitPower, rng) {
   return pool[pool.length - 1].i;
 }
 
+// Spawn variety guarantee: at least 3 species on screen when the spot has
+// them, so passive play never faces a monoculture. Duplicate slots are
+// swapped for missing species, active-phase ones first. Pure + testable.
+export function ensureVariety(indices, spotIdx, phaseIdx) {
+  const out = [...indices];
+  const present = new Set(out);
+  if (present.size >= 3) return out;
+  const missing = SPECIES.map((sp, i) => ({ sp, i }))
+    .filter(({ sp, i }) => sp.spot === spotIdx && !present.has(i))
+    .sort((a, b) => (b.sp.phases.includes(phaseIdx) ? 1 : 0) - (a.sp.phases.includes(phaseIdx) ? 1 : 0));
+  for (const { i } of missing) {
+    if (present.size >= 3) break;
+    const counts = {};
+    out.forEach(v => counts[v] = (counts[v] || 0) + 1);
+    const slot = out.findIndex(v => counts[v] > 1);
+    if (slot < 0) break;
+    out[slot] = i; present.add(i);
+  }
+  return out;
+}
+
 // ---- The tension duel -------------------------------------------------------
 // dist: 1 = full cast length, 0 = at the boat. tension: 0..100, snap above 100.
-// Fish cycle: calm -> warn (0.6s telegraph) -> surge. Holding reels in and
-// raises tension; surging while holding spikes it; releasing during a surge
-// lets the fish run (dist grows). Slack line for too long slips the hook.
+// Fish cycle: calm -> warn (0.6s telegraph) -> surge. Surge strength varies
+// and is labelled before it lands: SURGE (one bolt) or BIG SURGE (two bolts,
+// harder + longer). Rare and legendary fish FEINT: a fake warn that cancels
+// (labelled FEINT), then a guaranteed BIG SURGE soon after, so releasing on
+// every warn bleeds slack and holding greedily through a big warn can snap.
+// Tension has inertia: its velocity lags the target rate, so the needle
+// overshoots briefly after you release. Commons stay friendly: weak surges,
+// no feints, almost no inertia. Tuned against a 250ms reaction-delay human
+// model (balance-sim): starter rod lands ~100% common / ~79% rare / ~65%
+// legendary; better rods reel faster and calm the line, never trivialize.
 export function newDuel(sp, rodPower, startDist = 1, currentVx = 0) {
   return {
-    sp, rodPower, dist: startDist, tension: 30, state: 'calm', tState: 0,
+    sp, rodPower, dist: startDist, tension: 30, vel: 0, state: 'calm', tState: 0,
     calmFor: 1.4, slack: 0, result: null, surgeDir: 1,
+    big: false, power: 1, feint: false, feintT: 0, nextBig: false, warns: 0,
     current: Math.max(-60, Math.min(60, currentVx || 0)), // + pushes fish away
   };
 }
@@ -97,28 +126,50 @@ export function newDuel(sp, rodPower, startDist = 1, currentVx = 0) {
 export function stepDuel(d, holding, dt, rng) {
   if (d.result) return d;
   d.tState += dt;
+  d.feintT = Math.max(0, d.feintT - dt);
   const fight = d.sp.fight;
-  if (d.state === 'calm' && d.tState >= d.calmFor) { d.state = 'warn'; d.tState = 0; }
-  else if (d.state === 'warn' && d.tState >= 0.6) { d.state = 'surge'; d.tState = 0; d.surgeFor = 0.8 + fight * 0.7; }
-  else if (d.state === 'surge' && d.tState >= d.surgeFor) {
+  if (d.state === 'calm' && d.tState >= d.calmFor) {
+    d.state = 'warn'; d.tState = 0; d.warns++;
+    const forcedBig = d.nextBig; d.nextBig = false;
+    d.big = forcedBig || rng() < 0.30 + fight * 0.18;
+    d.power = d.big ? 1.30 + fight * 0.25 : 0.72 + fight * 0.20;
+    const feintP = d.sp.rarity === 'legendary' ? 0.30 : d.sp.rarity === 'rare' ? 0.30 : 0;
+    // first warn is always honest; the post-feint BIG warn never feints again
+    d.feint = !forcedBig && d.warns > 1 && rng() < feintP;
+    if (d.feint) { d.big = false; d.power = 0.72 + fight * 0.20; }
+  } else if (d.state === 'warn' && d.tState >= 0.6) {
+    d.tState = 0;
+    if (d.feint) { // fake-out: label it, then the real BIG surge follows fast
+      d.state = 'calm'; d.feint = false; d.feintT = 0.9; d.nextBig = true;
+      d.calmFor = 0.55 + rng() * 0.35;
+    } else {
+      d.state = 'surge';
+      d.surgeFor = (0.85 + fight * 0.55) * (d.big ? 1.18 : 0.9);
+    }
+  } else if (d.state === 'surge' && d.tState >= d.surgeFor) {
     d.state = 'calm'; d.tState = 0;
-    d.calmFor = Math.max(0.75, 2.1 - fight * 1.25) * (0.75 + rng() * 0.6);
+    d.calmFor = Math.max(0.7, 1.75 - fight * 0.95) * (0.75 + rng() * 0.6);
   }
   const surging = d.state === 'surge';
+  const rodEff = Math.sqrt(d.rodPower);
+  let target;
   if (holding) {
     const eff = d.tension > 78 ? 0.45 : 1;                 // red zone: line barely moves
-    const rodEff = Math.sqrt(d.rodPower);                  // top rod helps, never trivializes
-    d.dist -= dt * 0.16 * rodEff * eff;
-    d.tension += dt * (22 + fight * 26 + (surging ? 48 + fight * 55 : 0)) / rodEff;
+    d.dist -= dt * 0.185 * (0.82 + 0.18 * d.rodPower) * eff;
+    target = (20 + fight * 24 + (surging ? (40 + fight * 48) * d.power : 0)) / Math.pow(rodEff, 0.35);
   } else {
-    d.tension -= dt * 52;
-    if (surging) d.dist += dt * (0.045 + fight * 0.07);    // fish runs while you rest
+    target = -46;
+    if (surging) d.dist += dt * (0.045 + fight * 0.075) * (d.big ? 1.25 : 0.9); // fish runs
     else d.dist += dt * 0.006;                              // gentle drift away
   }
+  // tension inertia: velocity chases the target rate with a fight-scaled lag,
+  // so releasing late overshoots and re-holding ramps instead of jumping.
+  const tau = 0.04 + fight * 0.08;
+  d.vel += (target - d.vel) * (1 - Math.exp(-dt / tau));
   // current works on the hooked fish too: resting lets it carry the fish,
   // holding mostly checks it. A following current genuinely helps.
   d.dist += d.current * dt * 0.00028 * (holding ? 0.35 : 1);
-  d.tension = Math.max(0, Math.min(112, d.tension));
+  d.tension = Math.max(0, Math.min(112, d.tension + d.vel * dt));
   if (d.tension < 8) { d.slack += dt; } else d.slack = Math.max(0, d.slack - dt * 2);
   if (d.tension >= 100) d.result = 'snapped';
   else if (d.slack > 1.9) d.result = 'slipped';

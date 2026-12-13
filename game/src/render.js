@@ -1,6 +1,6 @@
 // All Canvas 2D drawing: sky/water per spot+phase, procedural fish, the boat and
 // angler, line physics curve, sonar rings, HUD chips and overlay panels.
-import { SPOTS, SPECIES, PHASES, GEAR, RARITY, BEHAVIOR, formOf } from './data.js';
+import { SPOTS, SPECIES, PHASES, GEAR, RARITY, BEHAVIOR, TIPS, formOf } from './data.js';
 import { currentAt, tideForecast, gradeOf, GRADES } from './sim.js';
 
 export const W = 1280, H = 720, SURFACE = 196, BED = 664;
@@ -71,7 +71,7 @@ export function icon(ctx, kind, x, y, s, color) {
 // saint halo, crown spikes. Legendaries must read at thumbnail size.
 const SHAPES = { slim: 0.30, round: 0.52, long: 0.20, flat: 0.62, bulky: 0.46, finned: 0.40,
   ray: 0.54, eel: 0.24, angler: 0.58, dragon: 0.34, bell: 0.48, saint: 0.46, crown: 0.44,
-  catfish: 0.50, pike: 0.27, shark: 0.38, sturgeon: 0.34 };
+  catfish: 0.50, pike: 0.27, shark: 0.38, sturgeon: 0.34, crescent: 0.42 };
 export function drawFish(ctx, sp, x, y, scale, dir, t, reveal, opts = {}) {
   const L = sp.size * scale, form = formOf(sp), sil = !!opts.silhouette;
   // tail-beat frequency follows swim speed: dawdling fish barely beat,
@@ -190,6 +190,15 @@ export function drawFish(ctx, sp, x, y, scale, dir, t, reveal, opts = {}) {
       ctx.moveTo(cx - L * 0.10, cy); ctx.lineTo(cx - L * 0.10, cy - Hh * 0.34); ctx.lineTo(cx - L * 0.035, cy - Hh * 0.12);
       ctx.lineTo(cx, cy - Hh * 0.44); ctx.lineTo(cx + L * 0.04, cy - Hh * 0.12); ctx.lineTo(cx + L * 0.10, cy - Hh * 0.34);
       ctx.lineTo(cx + L * 0.10, cy); ctx.closePath(); ctx.fill();
+    }
+    if (form === 'crescent') { // gold crescent moon on the flank + halo ring
+      ctx.fillStyle = '#ffd97a'; ctx.shadowColor = '#ffd97a'; ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(-L * 0.02, 0, Hh * 0.34, Math.PI * 0.42, Math.PI * 1.58);
+      ctx.arc(L * 0.05, -Hh * 0.06, Hh * 0.29, Math.PI * 1.52, Math.PI * 0.48, true);
+      ctx.closePath(); ctx.fill(); ctx.shadowBlur = 0;
+      ctx.strokeStyle = 'rgba(255,233,168,0.9)'; ctx.lineWidth = Math.max(2, L * 0.024);
+      ctx.beginPath(); ctx.ellipse(L * 0.34, -Hh * 0.74, L * 0.11, Hh * 0.13, -0.25, 0, 7); ctx.stroke();
     }
     if (form === 'angler') { // glowing lure on its stalk, over the jaw
       const lx = L * 0.56, ly = -Hh * 0.52 + Math.sin(t * 2.6 + (opts.phase || 0)) * Hh * 0.06;
@@ -454,6 +463,85 @@ function drawSpotProps(ctx, G, spot) {
         for (let x = 300; x <= W; x += 40) { const y = 56 + b * 26 + Math.sin(x * 0.006 + t * 0.5 + b) * 22; x === 300 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
         ctx.stroke();
       }
+    }
+  } else if (spot.scenery === 'ember') {
+    // volcanic warm springs: obsidian columns, twin falls, steam, ember vents
+    for (let i = 0; i < 9; i++) { // basalt columns with lit edges
+      const x = 360 + i * 108, hgt = 150 + (i % 4) * 64, wdt = 44 + (i % 3) * 12;
+      ctx.fillStyle = 'rgba(30,24,28,0.92)';
+      ctx.beginPath(); ctx.moveTo(x, BED + 16); ctx.lineTo(x + 6, BED - hgt); ctx.lineTo(x + wdt - 8, BED - hgt - 14);
+      ctx.lineTo(x + wdt, BED + 16); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(255,150,90,0.28)'; ctx.fillRect(x + 6, BED - hgt, 4, hgt); // warm rim
+    }
+    for (const fx of [905, 1035]) { // waterfalls pouring in, foam at the plunge
+      const fg = ctx.createLinearGradient(fx, SURFACE - 120, fx, SURFACE + 130);
+      fg.addColorStop(0, 'rgba(255,240,220,0.0)'); fg.addColorStop(0.45, 'rgba(255,226,196,0.55)');
+      fg.addColorStop(1, 'rgba(255,210,170,0.10)');
+      ctx.fillStyle = fg; ctx.fillRect(fx, SURFACE - 120, 34, 250);
+      ctx.strokeStyle = 'rgba(255,246,230,0.65)'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+      for (let k = 0; k < 5; k++) {
+        const lx = fx + 5 + k * 7, off = G.reduced ? 0 : ((t * 130 + k * 47) % 210);
+        ctx.beginPath(); ctx.moveTo(lx, SURFACE - 96 + off); ctx.lineTo(lx, SURFACE - 62 + off); ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(255,244,226,0.8)';
+      for (let k = 0; k < 7; k++) { const bx = fx + 17 + Math.sin(t * 3 + k * 2.1) * 26;
+        ctx.beginPath(); ctx.ellipse(bx, SURFACE + 6 + (k % 3) * 5, 15 - k, 4.5, 0, 0, 7); ctx.fill(); }
+    }
+    for (let i = 0; i < 12; i++) { // steam plumes curling off the warm water
+      const x = 400 + ((i * 173) % 820), rise = G.reduced ? 0.5 : ((t * 0.14 + i * 0.37) % 1);
+      const y = SURFACE + 66 - rise * 150, r = 16 + rise * 34;
+      const sg = ctx.createRadialGradient(x, y, 2, x, y, r);
+      sg.addColorStop(0, `rgba(255,238,224,${0.32 * (1 - rise)})`); sg.addColorStop(1, 'rgba(255,238,224,0)');
+      ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(x + Math.sin(t * 0.8 + i) * 12, y, r, 0, 7); ctx.fill();
+    }
+    for (let i = 0; i < 8; i++) { // glowing ember vents on the bed + rising sparks
+      const x = 430 + i * 112;
+      const vg = ctx.createRadialGradient(x, BED + 6, 2, x, BED + 6, 52);
+      vg.addColorStop(0, `rgba(255,140,60,${0.55 + 0.25 * Math.sin(t * 2.6 + i * 1.8)})`); vg.addColorStop(1, 'rgba(255,110,40,0)');
+      ctx.fillStyle = vg; ctx.beginPath(); ctx.arc(x, BED + 6, 52, 0, 7); ctx.fill();
+      ctx.fillStyle = '#ffb37c';
+      for (let k = 0; k < 3; k++) { const up = G.reduced ? 30 : ((t * 36 + i * 61 + k * 83) % 150);
+        ctx.globalAlpha = 0.85 * (1 - up / 150);
+        ctx.beginPath(); ctx.arc(x + Math.sin(t * 2 + k + i) * 9, BED - up, 2.2, 0, 7); ctx.fill(); }
+      ctx.globalAlpha = 1;
+    }
+  } else if (spot.scenery === 'moonbay') {
+    // pale moonlit shallows: a huge paper moon, origami boats, silver path
+    const mx = 1010, my = 104;
+    const mg = ctx.createRadialGradient(mx, my, 10, mx, my, 190);
+    mg.addColorStop(0, 'rgba(255,246,216,0.85)'); mg.addColorStop(1, 'rgba(255,246,216,0)');
+    ctx.fillStyle = mg; ctx.beginPath(); ctx.arc(mx, my, 190, 0, 7); ctx.fill();
+    ctx.fillStyle = '#f6efdc'; ctx.beginPath(); ctx.arc(mx, my, 74, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(214,202,172,0.55)'; // paper-moon craters + fold seams
+    [[-26, -18, 13], [18, 24, 10], [30, -30, 8], [-8, 38, 7]].forEach(([dx, dy, r]) => {
+      ctx.beginPath(); ctx.arc(mx + dx, my + dy, r, 0, 7); ctx.fill(); });
+    ctx.strokeStyle = 'rgba(180,166,132,0.6)'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(mx - 74, my); ctx.lineTo(mx + 74, my);
+    ctx.moveTo(mx, my - 74); ctx.lineTo(mx, my + 74); ctx.stroke();
+    for (let k = 0; k < 9; k++) { // silver reflection path under the moon
+      const ry = SURFACE + 16 + k * 30, rw = 46 + k * 13 + Math.sin(t * 1.9 + k * 1.6) * 12;
+      ctx.fillStyle = `rgba(240,246,255,${0.30 - k * 0.026})`;
+      ctx.beginPath(); ctx.ellipse(mx + Math.sin(t * 1.4 + k * 2.2) * 9, ry, rw, 4.6, 0, 0, 7); ctx.fill();
+    }
+    for (let i = 0; i < 6; i++) { // origami paper boats drifting on the shallows
+      const bx = 420 + i * 138 + (G.reduced ? 0 : Math.sin(t * 0.35 + i * 1.9) * 16);
+      const by = SURFACE + 2 + Math.sin(t * 1.7 + i * 2.4) * 2.4, sc = 0.8 + (i % 3) * 0.22;
+      ctx.save(); ctx.translate(bx, by); ctx.scale(sc, sc); ctx.rotate(Math.sin(t * 1.3 + i) * 0.05);
+      ctx.fillStyle = 'rgba(20,36,56,0.35)'; ctx.beginPath(); ctx.ellipse(0, 12, 30, 4, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#f4efe2';
+      ctx.beginPath(); ctx.moveTo(-30, 0); ctx.lineTo(30, 0); ctx.lineTo(16, 11); ctx.lineTo(-16, 11); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#e2d9c4';
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -26); ctx.lineTo(19, 0); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#fffaf0';
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -26); ctx.lineTo(-15, 0); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(120,110,88,0.7)'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(-30, 0); ctx.lineTo(30, 0); ctx.moveTo(0, -26); ctx.lineTo(0, 11); ctx.stroke();
+      ctx.restore();
+    }
+    ctx.strokeStyle = 'rgba(226,234,246,0.5)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    for (let i = 0; i < 16; i++) { // pale paper reeds at the bed
+      const x = 360 + i * 56, sway = Math.sin(t * 0.8 + i * 1.3) * 8, tall = 74 + (i % 4) * 26;
+      ctx.beginPath(); ctx.moveTo(x, BED + 8); ctx.quadraticCurveTo(x + sway * 0.4, BED - tall * 0.6, x + sway, BED - tall); ctx.stroke();
     }
   } else { // trench
     ctx.fillStyle = spot.near;
@@ -837,20 +925,24 @@ function hud(ctx, G) {
   icon(ctx, 'fish', W - 268, 40, 24, '#a8e8ff');
   text(ctx, `${G.save.totalCaught} caught`, W - 248, 41, 17, '#fff', 'left', 700);
   icon(ctx, 'book', W - 118, 40, 22, '#c4f0c8');
-  text(ctx, `${Object.keys(G.save.journal).length}/36`, W - 98, 41, 17, '#fff', 'left', 700);
+  text(ctx, `${Object.keys(G.save.journal).length}/48`, W - 98, 41, 17, '#fff', 'left', 700);
   if (G.golden) {
     chip(ctx, W / 2 - 170, 14, 340, 52, 'rgba(92,58,6,0.88)');
     icon(ctx, 'clock', W / 2 - 140, 40, 24, '#ffd94a');
     text(ctx, `GOLDEN HOUR  ${Math.ceil(G.golden.t)}s   score ${G.golden.score}   x${G.golden.combo}`, W / 2 - 118, 41, 18, '#ffe9a8', 'left', 800);
   }
-  // spot selector (bottom center)
-  const sw = 142, sx = W / 2 - (sw * 6 + 30) / 2;
+  // spot selector (bottom center): 8 two-line chips, name over lock+price
+  // or key number, sized to sit beside the wordmark at any window scale.
+  const sw = 106, sx = 198;
   SPOTS.forEach((s, i) => {
-    const x = sx + i * (sw + 6), y = H - 56, active = i === G.save.spot, locked = !G.save.unlocked[i];
-    button(ctx, G, x, y, sw, 42, `spot:${i}`, locked ? `${s.short} \u00b7 ${s.unlock}` : s.short,
-      { size: locked ? 14 : 15, fill: active ? 'rgba(146,96,20,0.94)' : undefined, color: locked ? '#c4d8e6' : '#fff' });
-    if (locked) { icon(ctx, 'lock', x + 16, y + 21, 15, '#c4d8e6'); icon(ctx, 'coin', x + sw - 15, y + 21, 15, '#ffd94a'); }
-    if (!locked) text(ctx, `${i + 1}`, x + sw - 13, y + 21, 12, 'rgba(255,255,255,0.55)', 'center', 700);
+    const x = sx + i * (sw + 5), y = H - 56, active = i === G.save.spot, locked = !G.save.unlocked[i];
+    button(ctx, G, x, y, sw, 42, `spot:${i}`, '', { fill: active ? 'rgba(146,96,20,0.94)' : undefined });
+    text(ctx, s.short, x + sw / 2, y + 14, 14, locked ? '#c4d8e6' : '#fff', 'center', 800);
+    if (locked) {
+      icon(ctx, 'lock', x + sw / 2 - 26, y + 31, 13, '#c4d8e6');
+      icon(ctx, 'coin', x + sw / 2 - 8, y + 31, 13, '#ffd94a');
+      text(ctx, `${s.unlock}`, x + sw / 2 + 2, y + 32, 12.5, '#ffe9a8', 'left', 800);
+    } else text(ctx, `key ${i + 1}`, x + sw / 2, y + 32, 11, 'rgba(255,255,255,0.6)', 'center', 700);
   });
   // small TIDEBELL wordmark, bottom-left: identity in every screenshot
   chip(ctx, 14, H - 52, 168, 38, 'rgba(6,20,34,0.62)');
@@ -899,9 +991,19 @@ function tensionMeter(ctx, G) {
   const d = G.duel, x = W / 2 - 280, y = H - 142, w = 560, h = 30;
   chip(ctx, x - 20, y - 54, w + 40, 122, 'rgba(8,24,38,0.88)');
   text(ctx, 'LINE TENSION', x, y - 30, 15, '#bcd8ea', 'left', 800);
-  const stateLabel = d.state === 'surge' ? 'SURGE! RELEASE!' : d.state === 'warn' ? 'SURGE INCOMING...' : 'Reel in the green band';
-  text(ctx, stateLabel, x + w, y - 30, 17, d.state === 'calm' ? '#c4f0c8' : '#ffb0a0', 'right', 800);
-  if (d.state !== 'calm') icon(ctx, 'bolt', x + w - ctx.measureText(stateLabel).width - 46, y - 30, 20, '#ffd94a');
+  const feinting = d.feintT > 0 && d.state === 'calm';
+  const stateLabel = feinting ? 'FEINT! Reel again!'
+    : d.state === 'surge' ? (d.big ? 'BIG SURGE! RELEASE!' : 'SURGE! RELEASE!')
+    : d.state === 'warn' ? (d.big ? 'BIG SURGE INCOMING...' : 'SURGE INCOMING...')
+    : 'Reel in the green band';
+  text(ctx, stateLabel, x + w, y - 30, 17, feinting ? '#a8e8ff' : d.state === 'calm' ? '#c4f0c8' : '#ffb0a0', 'right', 800);
+  ctx.font = `800 17px ${FONT}`;
+  const labelW = ctx.measureText(stateLabel).width;
+  if (feinting) icon(ctx, 'eye', x + w - labelW - 20, y - 30, 20, '#a8e8ff');
+  else if (d.state !== 'calm') { // bolt count = surge strength, non-color signal
+    icon(ctx, 'bolt', x + w - labelW - 20, y - 30, 20, '#ffd94a');
+    if (d.big) icon(ctx, 'bolt', x + w - labelW - 40, y - 30, 20, '#ffd94a');
+  }
   // zones: slack | green | hot | snap
   const zones = [[0, 0.30, '#3a6a8a', 'SLACK'], [0.30, 0.72, '#1e7a44', 'GREEN'], [0.72, 0.92, '#a85a10', 'HOT'], [0.92, 1, '#d83a2e', 'SNAP']];
   for (const [a, b, c, label] of zones) {
@@ -984,28 +1086,28 @@ function panelShop(ctx, G, x, y, w) {
 
 function panelJournal(ctx, G, x, y, w) {
   const got = Object.keys(G.save.journal).length;
-  text(ctx, `Species journal: ${got} of 36 stamped. Silhouettes wait in their home spot.`, x + 28, y + 92, 17, '#bcd8ea');
+  text(ctx, `Species journal: ${got} of 48 stamped. Silhouettes wait in their home spot.`, x + 28, y + 92, 17, '#bcd8ea');
   SPECIES.forEach((sp, i) => {
-    const col = i % 6, row = Math.floor(i / 6);
-    const cx = x + 28 + col * 144, cy = y + 116 + row * 68;
+    const col = i % 8, row = Math.floor(i / 8);
+    const cx = x + 20 + col * 107, cy = y + 114 + row * 68;
     const rec = G.save.journal[i];
-    chip(ctx, cx, cy, 134, 60, rec ? 'rgba(16,48,66,0.92)' : 'rgba(10,26,40,0.85)');
-    drawFish(ctx, sp, cx + 67, cy + 21, Math.min(0.78, 84 / sp.size), 1, 0, rec ? 1 : 0,
+    chip(ctx, cx, cy, 99, 62, rec ? 'rgba(16,48,66,0.92)' : 'rgba(10,26,40,0.85)');
+    drawFish(ctx, sp, cx + 49, cy + 20, Math.min(0.66, 70 / sp.size), 1, 0, rec ? 1 : 0,
       { wiggle: 0, silhouette: !rec });
     if (rec) {
-      text(ctx, sp.name, cx + 67, cy + 42, 11.5, '#fff', 'center', 700);
-      text(ctx, `best ${rec.bestKg.toFixed(2)} kg x${rec.count}`, cx + 67, cy + 54, 10.5, '#a8c8dc', 'center', 600);
-      if (sp.rarity === 'legendary') icon(ctx, 'star', cx + 118, cy + 14, 15, '#ffd94a');
-      if (rec.trophy) icon(ctx, 'crown', cx + 16, cy + 14, 17, '#ffd94a');
+      text(ctx, sp.name, cx + 49, cy + 41, sp.name.length > 15 ? 9.5 : 11, '#fff', 'center', 700);
+      text(ctx, `best ${rec.bestKg.toFixed(2)} kg x${rec.count}`, cx + 49, cy + 53, 9.5, '#a8c8dc', 'center', 600);
+      if (sp.rarity === 'legendary') icon(ctx, 'star', cx + 87, cy + 13, 14, '#ffd94a');
+      if (rec.trophy) icon(ctx, 'crown', cx + 13, cy + 13, 15, '#ffd94a');
     } else {
-      text(ctx, '???', cx + 67, cy + 44, 12, '#7a94a8', 'center', 700);
-      text(ctx, SPOTS[sp.spot].short, cx + 67, cy + 55, 10, '#93b4c8', 'center', 700);
+      text(ctx, '???', cx + 49, cy + 42, 12, '#7a94a8', 'center', 700);
+      text(ctx, SPOTS[sp.spot].short, cx + 49, cy + 54, 9.5, '#93b4c8', 'center', 700);
     }
   });
 }
 
 function panelOrders(ctx, G, x, y, w) {
-  text(ctx, 'Harbor orders: land the fish, the bonus pays itself. 18 orders rotate.', x + 28, y + 92, 17, '#bcd8ea');
+  text(ctx, 'Harbor orders: land the fish, the bonus pays itself. 24 orders rotate.', x + 28, y + 92, 17, '#bcd8ea');
   { // tide chart: this spot's current across all four phases, now highlighted
     const ty = y + 108, fc = tideForecast(G.save.spot, G.save.phase);
     chip(ctx, x + 28, ty, w - 56, 40, 'rgba(12,36,56,0.92)');
@@ -1029,6 +1131,11 @@ function panelOrders(ctx, G, x, y, w) {
     icon(ctx, 'coin', x + w - 190, cy + 34, 24, '#ffd94a');
     text(ctx, `+${o.bonus} bonus`, x + w - 168, cy + 35, 22, '#ffe9a8', 'left', 800);
   });
+  // rotating targeting tip: nudge the reads passive play misses
+  const tip = TIPS[Math.floor(G.time / 5) % TIPS.length];
+  chip(ctx, x + 28, y + 492, w - 56, 34, 'rgba(12,36,56,0.92)');
+  icon(ctx, 'bell', x + 52, y + 509, 18, '#ffd94a');
+  text(ctx, `Tip: ${tip}`, x + 72, y + 510, 15.5, '#eaf6ff', 'left', 700);
 }
 
 function panelLedger(ctx, G, x, y, w) {
@@ -1069,17 +1176,18 @@ function panelHelp(ctx, G, x, y, w) {
     ['', 'Eye = shy: it flees the ring, so go quiet and creep close. Ring with intent.'],
     ['Hook', 'On BITE!, press Space / Click fast. Under 0.35s is a PERFECT hook: combo up.'],
     ['Reel', 'HOLD Space / mouse to reel. Keep tension in the GREEN band. Surges are'],
-    ['', 'telegraphed 0.6s ahead: RELEASE through the surge or the line snaps.'],
-    ['World', '6 spots, 36 species, 4 phases, 6 currents. The current pushes your bell'],
+    ['', 'telegraphed 0.6s: SURGE one bolt, BIG SURGE two. Release or snap.'],
+    ['Feint', 'Rare fish fake a warn, then surge for real. FEINT means reel again.'],
+    ['World', '8 spots, 48 species, 4 phases, 8 currents. The current pushes your bell'],
     ['', 'and the fish: steer against it. Heavy bells and rich bait counter drift.'],
     ['Grades', 'Every catch grades S / M / L / TROPHY by weight. Trophy pays +35% and'],
     ['', 'crowns the journal. The tide chart forecasts the next phase current.'],
-    ['Keys', '1-6 spots · Space ring/hook/reel · Tab + Enter buttons · M mute'],
+    ['Keys', '1-8 spots · Space ring/hook/reel · Tab + Enter buttons · M mute'],
     ['', 'Esc pause/close · H help · Arrows aim and steer the bell'],
   ];
   lines.forEach(([k, v], i) => {
-    text(ctx, k, x + 40, y + 122 + i * 30, 16.5, '#ffd97a', 'left', 800);
-    text(ctx, v, x + 150, y + 122 + i * 30, 16.5, '#eaf6ff');
+    text(ctx, k, x + 40, y + 118 + i * 28.5, 16.5, '#ffd97a', 'left', 800);
+    text(ctx, v, x + 150, y + 118 + i * 28.5, 16.5, '#eaf6ff');
   });
 }
 
@@ -1088,9 +1196,17 @@ function titleScreen(ctx, G) {
   text(ctx, 'TIDEBELL', W / 2, 128, 92, '#fff', 'center', 900);
   text(ctx, 'Ring the deep. Read the surge.', W / 2, 182, 26, '#ffe9a8', 'center', 700);
   chip(ctx, W / 2 - 410, 216, 820, 52, 'rgba(8,24,38,0.85)');
-  text(ctx, '36 species  ·  6 spots  ·  6 currents  ·  4 size grades  ·  12 gear  ·  18 orders', W / 2, 243, 20, '#eaf6ff', 'center', 800);
+  text(ctx, '48 species  ·  8 spots  ·  8 currents  ·  4 size grades  ·  12 gear  ·  24 orders', W / 2, 243, 20, '#eaf6ff', 'center', 800);
   button(ctx, G, W / 2 - 130, 300, 260, 58, 'play', 'Start fishing', { icon: 'bell', size: 21, fill: 'rgba(146,96,20,0.96)' });
   text(ctx, 'Click / Space: cast + ring + hook · Hold: reel · M mute · H help', W / 2, 392, 16, 'rgba(255,255,255,0.85)', 'center', 600);
+  { // rotating targeting tip, one read at a time
+    const tip = TIPS[Math.floor(G.time / 4.5) % TIPS.length];
+    ctx.font = `700 16px ${FONT}`;
+    const tw = ctx.measureText(tip).width + 64;
+    chip(ctx, W / 2 - tw / 2, 424, tw, 40, 'rgba(8,24,38,0.85)');
+    icon(ctx, 'bell', W / 2 - tw / 2 + 26, 444, 19, '#ffd94a');
+    text(ctx, tip, W / 2 + 14, 445, 16, '#ffe9a8', 'center', 700);
+  }
 }
 
 function pauseScreen(ctx, G) {

@@ -9,7 +9,7 @@ export const SAVE_KEY = 'tidebell-save-v1';
 export function freshSave() {
   return {
     coins: 40, spot: 0, phase: 0, casts: 0,
-    unlocked: [true, false, false, false, false, false],
+    unlocked: [true, false, false, false, false, false, false, false],
     owned: ['rod1', 'bel1', 'bai1'],
     equipped: { rod: 'rod1', bell: 'bel1', bait: 'bai1' },
     journal: {},            // species index -> { count, bestKg, trophy }
@@ -27,7 +27,7 @@ const intIn = (v, lo, hi, dflt) => {
   return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : dflt;
 };
 const fin = (v, dflt) => (Number.isFinite(+v) ? +v : dflt);
-const spOk = (v) => Number.isInteger(+v) && +v >= 0 && +v <= 35;
+const spOk = (v) => Number.isInteger(+v) && +v >= 0 && +v < SPECIES.length;
 
 export function deserialize(text) {
   const base = freshSave();
@@ -37,7 +37,7 @@ export function deserialize(text) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return base;
     const out = { ...base };
     out.coins = raw.coins == null ? base.coins : intIn(raw.coins, 0, 1e9, base.coins);
-    out.spot = intIn(raw.spot, 0, 5, 0);
+    out.spot = intIn(raw.spot, 0, 7, 0);
     out.phase = intIn(raw.phase, 0, 3, 0);
     out.casts = intIn(raw.casts, 0, 1e9, 0);
     out.totalCaught = intIn(raw.totalCaught, 0, 1e9, 0);
@@ -46,7 +46,7 @@ export function deserialize(text) {
     out.muted = !!raw.muted;
     out.volume = Math.max(0, Math.min(1, fin(raw.volume, 0.8)));
     out.unlocked = Array.isArray(raw.unlocked)
-      ? [true, ...[1, 2, 3, 4, 5].map(i => !!raw.unlocked[i])] : base.unlocked;
+      ? [true, ...[1, 2, 3, 4, 5, 6, 7].map(i => !!raw.unlocked[i])] : base.unlocked; // old 6-spot saves: new spots start locked
     if (!out.unlocked[out.spot]) out.spot = 0;   // never wake up in locked water
     const known = new Set(GEAR.map(g => g.id));
     out.owned = Array.isArray(raw.owned) ? [...new Set(raw.owned.filter(id => known.has(id)))] : [];
@@ -70,7 +70,7 @@ export function deserialize(text) {
     }
     out.ledger = Array.isArray(raw.ledger) ? raw.ledger
       .filter(c => c && spOk(c.sp) && fin(c.kg, 0) > 0 && fin(c.value, 0) > 0)
-      .map(c => { const sp = intIn(c.sp, 0, 35, 0), kg = +(+c.kg).toFixed(2);
+      .map(c => { const sp = intIn(c.sp, 0, SPECIES.length - 1, 0), kg = +(+c.kg).toFixed(2);
         // old saves have no grade: recompute it from species + weight.
         const grade = ['S', 'M', 'L', 'TROPHY'].includes(c.grade) ? c.grade : gradeOf(SPECIES[sp], kg).id;
         return { sp, kg, value: intIn(c.value, 1, 1e7, 1), grade }; })
@@ -78,7 +78,7 @@ export function deserialize(text) {
     out.orders = Array.isArray(raw.orders) ? raw.orders
       .filter(o => o && spOk(o.sp) && intIn(o.count, 0, 99, 0) > 0)
       .map(o => ({
-        sp: intIn(o.sp, 0, 35, 0), count: intIn(o.count, 1, 99, 1),
+        sp: intIn(o.sp, 0, SPECIES.length - 1, 0), count: intIn(o.count, 1, 99, 1),
         bonus: intIn(o.bonus, 0, 1e6, 0),
         got: Math.min(intIn(o.count, 1, 99, 1) - 1, intIn(o.got, 0, 99, 0)),
       })).slice(0, 3) : [];

@@ -3,7 +3,7 @@
 import { SPOTS, SPECIES, PHASES, GEAR } from './data.js';
 import { makeRng, rollWeight, catchValue, pickSpecies, newDuel, stepDuel, orderAt,
   buyGear, equipGear, sellLedger, unlockSpot, canOpenPanel, goldenExpired, nextFocus,
-  gradeOf, currentAt, applyDrift, ringHits, canBite } from './sim.js';
+  gradeOf, currentAt, applyDrift, ringHits, canBite, ensureVariety } from './sim.js';
 import { loadSave, storeSave, freshSave } from './save.js';
 import { AudioEngine } from './audio.js';
 import { render, W, H, SURFACE } from './render.js';
@@ -42,12 +42,16 @@ function say(text) { if (statusEl) statusEl.textContent = text; }
 function spawnFish() {
   G.fish = [];
   const bait = gearPower('bait');
-  const counts = {};
+  const counts = {}, picks = [];
   for (let i = 0; i < 13; i++) {
     let spIdx = pickSpecies(G.save.spot, G.save.phase, bait, rng);
-    for (let r = 0; r < 6 && (counts[spIdx] || 0) >= 4; r++) // cap monoculture: max 4 of a species on screen
+    for (let r = 0; r < 6 && (counts[spIdx] || 0) >= 4; r++) // cap monoculture: max 4 of a species
       spIdx = pickSpecies(G.save.spot, G.save.phase, bait, rng);
     counts[spIdx] = (counts[spIdx] || 0) + 1;
+    picks.push(spIdx);
+  }
+  // variety guarantee: at least 3 species on screen, never a one-fish pond
+  for (const spIdx of ensureVariety(picks, G.save.spot, G.save.phase)) {
     const sp = SPECIES[spIdx];
     G.fish.push({
       sp: spIdx, x: rng.range(380, 1100), y: DEPTH_Y[sp.depth] + rng.range(-52, 52),
@@ -375,7 +379,8 @@ function update(dt) {
     }
   } else if (G.mode === 'duel') {
     const d = stepDuel(G.duel, G.holding, dt, rng);
-    if (d.state === 'warn' && G.prevDuelState === 'calm') audio.surgeWarn();
+    if (d.state === 'warn' && G.prevDuelState === 'calm') audio.surgeWarn(d.big);
+    if (d.state === 'calm' && G.prevDuelState === 'warn' && d.feintT > 0) audio.feint();
     G.prevDuelState = d.state;
     const f = G.hookedFish;
     G.hooked.x = 324 + clamp(d.dist, 0, 1.2) * 690;
@@ -428,7 +433,7 @@ window.addEventListener('keydown', (e) => {
     else if (canOpenPanel(G.mode)) { G.panel = 'help'; G.holding = false; }
     else toast('Land this fish first!');
   }
-  else if (/^Digit[1-6]$/.test(e.code)) setSpot(+e.code.slice(5) - 1);
+  else if (/^Digit[1-8]$/.test(e.code)) setSpot(+e.code.slice(5) - 1);
   else if (e.code === 'Enter') {
     const btn = G.buttons.find(b => b.action === G.focusAction);
     if (btn && G.focusVisible) doButton(btn.action);
@@ -446,7 +451,7 @@ function stageShot(name) {
   const put = (sp, x, y, dir, reveal, react = 0, scale = 1.1) =>
     G.fish.push({ sp, x, y, dir, speed: 26, scale, phase: x * 0.01, reveal, reactT: react, state: 'swim', interest: 0, nibbleT: 0, wanderT: 9, bank: 0, vx: dir * 26, vy: 0 });
   G.save.coins = 1240; G.save.totalCaught = 17; G.save.casts = 21;
-  G.save.unlocked = [true, true, true, true, false, false];
+  G.save.unlocked = [true, true, true, true, false, false, true, false];
   for (let i = 0; i < 14; i++) G.save.journal[i * 2] = { count: 1 + (i % 3), bestKg: 1.2, trophy: i % 5 === 0 };
   ensureOrders();
   if (name === 'cover') {
@@ -455,14 +460,15 @@ function stageShot(name) {
     put(9, 1030, 292, -1, 0.25); put(6, 700, 610, 1, 0.15);
     const f = { sp: 11, x: 880, y: 430, dir: -1, speed: 0, scale: 1.55, phase: 1, reveal: 1, reactT: 0, state: 'hooked', interest: 0, nibbleT: 0, wanderT: 9, bank: 0, vx: 0, vy: 0 };
     G.fish.push(f); G.hookedFish = f; G.hooked = { x: 880, y: 430 };
-    G.duel = newDuel(SPECIES[11], 1.25, 0.68, 33); G.duel.tension = 76; G.duel.state = 'warn'; G.holding = true;
+    G.duel = newDuel(SPECIES[11], 1.25, 0.68, 33); G.duel.tension = 76; G.duel.state = 'warn'; G.duel.big = true; G.holding = true;
     G.rings.push({ x: 640, y: 450, r: 168, max: 300, hit: new Set() });
     G.combo = 3;
   } else if (name === 'ring') {
-    G.save.spot = 0; G.save.phase = 0; G.mode = 'lure';
+    // Ember Falls at dusk: steam, obsidian, the dragon revealed by the ring
+    G.save.spot = 6; G.save.phase = 2; G.mode = 'lure';
     G.lure = { x: 760, y: 430 }; G.mouse = { x: 760, y: 430 }; G.ringCooldown = 0.8;
-    put(0, 560, 330, 1, 1, 2, 1.25); put(1, 990, 320, 1, 1, 2, 1.3); put(3, 600, 540, 1, 1, 2, 1.2);
-    put(2, 1000, 560, -1, 0.9, 2, 1.2); put(4, 1075, 460, -1, 0.3); put(0, 420, 450, 1, 0.12);
+    put(41, 980, 470, -1, 1, 2, 1.35); put(36, 560, 330, 1, 1, 2, 1.3); put(39, 600, 540, 1, 1, 2, 1.2);
+    put(37, 1010, 320, 1, 0.9, 2, 1.35); put(40, 1080, 600, -1, 0.3); put(38, 430, 600, 1, 0.12);
     G.rings.push({ x: 760, y: 430, r: 215, max: 320, hit: new Set() });
   } else if (name === 'catch') {
     G.save.spot = 2; G.save.phase = 1; G.mode = 'aim'; G.panel = 'ledger';
@@ -474,12 +480,20 @@ function stageShot(name) {
     spawnFish();
   } else if (name === 'night') {
     G.save.spot = 5; G.save.phase = 3; G.mode = 'lure';
-    G.save.unlocked = [true, true, true, true, true, true];
+    G.save.unlocked = [true, true, true, true, true, true, true, true];
     for (let i = 0; i < 29; i++) G.save.journal[i] = { count: 1, bestKg: 2, trophy: i % 7 === 0 };
     G.lure = { x: 700, y: 500 }; G.mouse = { x: 700, y: 500 }; G.ringCooldown = 0.8;
     put(35, 940, 540, -1, 1, 2, 1.5); put(30, 520, 590, 1, 1, 2, 1.25); put(32, 480, 360, 1, 0.9, 2, 1.2);
     put(33, 1065, 350, -1, 0.35); put(31, 1040, 610, -1, 0.2);
     G.rings.push({ x: 700, y: 500, r: 240, max: 340, hit: new Set() });
+  } else if (name === 'moon') {
+    // Paper Moon Bay at night (verify staging, not a shipped screenshot)
+    G.save.spot = 7; G.save.phase = 3; G.mode = 'lure';
+    G.save.unlocked = [true, true, true, true, true, true, true, true];
+    G.lure = { x: 720, y: 460 }; G.mouse = { x: 720, y: 460 }; G.ringCooldown = 0.8;
+    put(47, 960, 470, -1, 1, 2, 1.4); put(43, 540, 330, 1, 1, 2, 1.25); put(45, 580, 540, 1, 1, 2, 1.2);
+    put(42, 1020, 320, 1, 0.9, 2, 1.3); put(46, 1075, 610, -1, 0.3); put(44, 430, 460, 1, 0.12);
+    G.rings.push({ x: 720, y: 460, r: 225, max: 330, hit: new Set() });
   }
 }
 
@@ -493,7 +507,7 @@ window.__tidebell = () => ({
   unlocked: [...G.save.unlocked], orders: G.save.orders.map(o => ({ ...o })),
   golden: G.golden ? { ...G.golden } : null, bestGolden: G.save.bestGolden,
   lure: { ...G.lure }, aim: { ...G.aimPoint }, biteT: G.biteT, holding: G.holding,
-  duel: G.duel ? { tension: G.duel.tension, state: G.duel.state, dist: G.duel.dist, result: G.duel.result } : null,
+  duel: G.duel ? { tension: G.duel.tension, state: G.duel.state, dist: G.duel.dist, result: G.duel.result, big: G.duel.big, feintT: G.duel.feintT } : null,
   lastCatch: G.lastCatch ? { ...G.lastCatch } : null,
   fish: G.fish.map(f => ({ sp: f.sp, x: f.x, y: f.y, state: f.state, behavior: SPECIES[f.sp].behavior, reveal: f.reveal })),
   buttons: G.buttons.map(b => ({ ...b })),

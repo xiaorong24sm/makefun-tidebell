@@ -13,16 +13,18 @@ hold to reel, release through the telegraphed surge, keep the needle in the gree
 
 ## The honest equation
 
-**36 species = 6 spots x 6 species** (one legendary per spot) · **4 day phases**
-(Dawn / Noon / Dusk / Night, species keep their own hours) · **6 spot currents**
+**48 species = 8 spots x 6 species** (one legendary per spot) · **4 day phases**
+(Dawn / Noon / Dusk / Night, species keep their own hours) · **8 spot currents**
 (one per spot, strength scaled by phase) · **4 size grades** (S / M / L /
 TROPHY by weight percentile) · **12 gear items** (4 rods + 4 bells + 4 baits) ·
-**18 rotating harbor orders** · a 90-second **Golden Hour** scored mode with
+**24 rotating harbor orders** · a 90-second **Golden Hour** scored mode with
 combo multiplier. Every number is real, playable content defined in
 `game/src/data.js` and `game/src/sim.js`.
 
 Spots: Reed Shallows, Lantern Pier, Kelp Cathedral, Sunken Chapel, Ice Shelf,
-Midnight Trench — each with its own palette, scenery, depth bands, species, and
+Midnight Trench, Ember Falls (volcanic warm springs: steam, obsidian columns,
+twin falls), Paper Moon Bay (pale moonlit shallows, origami boats, silver
+fish) — each with its own palette, scenery, depth bands, species, and
 current. The current (arrow + gentle/moderate/strong chip, drifting streaks in
 the water) pushes your bell and the fish; steering against it is part of the
 skill, a heavier bell resists the drift, and rich bait makes fish hold against
@@ -32,7 +34,7 @@ grades S / M / L / TROPHY: the grade rides on the catch card and ledger, a
 trophy pays a +35% bonus and crowns its journal entry beside your best weight.
 Sell the day's crate from the ledger, finish orders for bonus coins, buy gear
 that genuinely changes cast reach, ring radius, attraction, and reel strength,
-and stamp all 36 silhouettes into the journal. Progress saves locally.
+and stamp all 48 silhouettes into the journal. Progress saves locally.
 
 ## How to play
 
@@ -44,9 +46,12 @@ and stamp all 36 silhouettes into the journal. Progress saves locally.
    PERFECT hook and raises your combo.
 4. **Reel** — HOLD Space / mouse to reel; the rod bends under load and the
    line vibrates in the HOT band. Tension zones are labeled
-   SLACK / GREEN / HOT / SNAP. Surges are telegraphed 0.6s ahead with an
-   arrow label and sound: release through the surge or the line snaps;
-   rest too long on slack line and the hook slips. The current works on the
+   SLACK / GREEN / HOT / SNAP. Surges are telegraphed 0.6s ahead and labelled
+   by strength: SURGE (one bolt) or BIG SURGE (two bolts, harder and longer).
+   Release through the surge or the line snaps; rest too long on slack line
+   and the hook slips. Rare and legendary fish feint — a fake warn that
+   cancels (labelled FEINT), then a real BIG SURGE — and the tension needle
+   has inertia, so releasing late overshoots. Commons stay friendly. The current works on the
    hooked fish too — a following current helps, a head current fights you.
 5. **Sell, upgrade, unlock** — ledger, orders, shop, journal on the right rail.
 
@@ -58,7 +63,7 @@ and stamp all 36 silhouettes into the journal. Progress saves locally.
 | Click / Space | Cast, ring, hook (context) |
 | Hold Click / Space | Reel during the duel |
 | Arrow keys | Nudge aim / steer bell |
-| 1–6 | Travel to a spot (locked spots show their price) |
+| 1–8 | Travel to a spot (locked spots show their price) |
 | H | Help panel |
 | M | Mute |
 | Esc | Close panel / pause |
@@ -72,7 +77,7 @@ plucked loop that changes with the day phase. Reduced-motion is respected.
 Static files under `game/`, no build step, no network, no libraries — hand-rolled
 Canvas 2D in ES modules split by responsibility:
 
-- `game/src/data.js` — 6 spots + currents, 36 species, 12 gear, 18 orders, 4 phases
+- `game/src/data.js` — 8 spots + currents, 48 species, 12 gear, 24 orders, 4 phases, targeting tips
 - `game/src/sim.js` — seeded RNG, size grades, currents/tide, pricing, spawn weights, the tension duel
 - `game/src/render.js` — scenery, procedural fish, HUD, panels
 - `game/src/audio.js` — synthesized sound and music
