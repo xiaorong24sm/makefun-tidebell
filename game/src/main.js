@@ -3,7 +3,7 @@ import { makeRng, rollWeight, catchValue, pickSpecies, newDuel, stepDuel, orderA
  buyGear, equipGear, sellLedger, unlockSpot, canOpenPanel, goldenExpired, nextFocus,
  gradeOf, currentAt, applyDrift, ringHits, canBite, ensureVariety,
  awardMedals, awardTales, collection, pinDaily, localDateStr, claimDaily, queueToast, ageToasts, fxMods, gearFx,
- revealRate, calmRadius, ringReaction, driftVx, modalAllows, swimGait } from './sim.js';
+ revealRate, calmRadius, ringReaction, driftVx, modalAllows, swimGait, toastHeld, nextGearFocus } from './sim.js';
 import { loadSave, storeSave, freshSave } from './save.js';
 import { AudioEngine } from './audio.js';
 import { render, W, H, SURFACE } from './render.js';
@@ -46,6 +46,12 @@ function checkMedals() {
  for (const t of awardTales(save)) toast(`Harbor Tale unlocked: ${t.name} (${save.tales.length}/24)!`, 3.4, true);
 }
 function say(text) { if (statusEl) statusEl.textContent = text; }
+function refocus(from, to) { // an action that removes its own button hands focus to a live one
+ if (G.focusVisible && G.focusAction === from) { G.focusAction = to; say(`Button: ${focusLabel(to)}`); } }
+function closePanel() { // Esc / X: focus returns to the panel's rail button (help has none)
+ if (G.focusVisible) { G.focusAction = !G.panel || G.panel === 'help' ? 'shop' : G.panel;
+  say(`Button: ${focusLabel(G.focusAction)}`); }
+ G.panel = null; G.inputLockT = 0.22; }
 function spawnFish() {
  G.fish = [];
  const bait = gearPower('bait');
@@ -247,7 +253,7 @@ function focusLabel(a) { // spoken name, never a raw action id
   return g ? `${a.startsWith('buy') ? 'Buy' : 'Equip'} ${g.name}` : a; }
  return { play: 'Start fishing', continue: 'Keep fishing', golden: 'Golden Hour',
   'sell-all': 'Sell all fish', 'close-panel': 'Close panel', resume: 'Resume',
-  mute: save.muted ? 'Unmute' : 'Mute' }[a] || a;
+  mute: save.muted ? 'Unmute' : 'Mute' }[a] || a[0].toUpperCase() + a.slice(1); // rail names speak capitalized
 }
 function doButton(action) {
  if (G.paused && action !== 'resume' && action !== 'mute') return;
@@ -264,20 +270,21 @@ function doButton(action) {
   else if (!r.ok) toast('That gear is not yours yet.');
   else if (r.reason === 'bought') { audio.coin(); toast(`${r.gear.name} bought and equipped.`); }
   else toast(`${r.gear.name} equipped.`);
+  if (r.ok) refocus(action, nextGearFocus(id, save.owned, save.equipped));
   checkMedals(); persist(); return;
  }
  switch (action) {
-  case 'play': G.mode = 'aim'; spawnFish(); break;
-  case 'continue': G.mode = 'aim'; G.inputLockT = 0.28; break;
+  case 'play': G.mode = 'aim'; spawnFish(); refocus('play', 'shop'); break;
+  case 'continue': G.mode = 'aim'; G.inputLockT = 0.28; refocus('continue', 'shop'); break;
   case 'shop': case 'journal': case 'orders': case 'ledger': case 'medals': case 'tales':
    G.panel = action; G.holding = false; break;
-  case 'close-panel': G.panel = null; G.inputLockT = 0.22; break;
-  case 'resume': if (G.paused) { G.paused = false; G.holding = !!(G.keys.Space || G.ptrHold); } break;
+  case 'close-panel': closePanel(); break;
+  case 'resume': if (G.paused) { G.paused = false; G.holding = !!(G.keys.Space || G.ptrHold); refocus('resume', 'mute'); } break;
   case 'mute': toggleMute(); break;
   case 'sell-all': {
    const r = sellLedger(save);
    if (r.ok) { audio.coin(); save.stats.sold += r.total;
-    toast(`Sold the crate for ${r.total} coins.`); checkMedals(); }
+    toast(`Sold the crate for ${r.total} coins.`); refocus('sell-all', 'tab:ledger'); checkMedals(); }
    else toast('The crate is already empty.');
    persist(); break;
   }
@@ -372,9 +379,10 @@ function updateRings(dt) {
 }
 function update(dt) {
  G.time += dt * (reduced ? 0.12 : 1);
- if (G.toast && !G.panel && !G.paused) { G.toast.t -= dt; if (G.toast.t <= 0) G.toast = null; }
- if (G.mode !== 'caught' && !G.panel && !G.paused) G.toasts = ageToasts(G.toasts, dt);
- if (!G.toast && G.toasts.length && G.mode !== 'caught' && !G.panel && !G.paused) {
+ const held = toastHeld(G.mode, G.panel, G.paused); // visible + queued toasts share one hold
+ if (G.toast && !held) { G.toast.t -= dt; if (G.toast.t <= 0) G.toast = null; }
+ if (!held) G.toasts = ageToasts(G.toasts, dt);
+ if (!G.toast && G.toasts.length && !held) {
   G.toast = G.toasts.shift();
   if (G.toasts.length) G.toast.t = min(G.toast.t, G.toast.medal ? 2.4 : 1.5);
   if (G.toast.sound) audio.fanfare(false);
@@ -477,7 +485,7 @@ const dropHold = () => { G.keys = {}; G.ptrs.clear(); G.ptrHold = G.holding = fa
 for (const ev of ['pointerup', 'pointercancel']) on(ev, (e) => { G.ptrs.delete(e.pointerId);
  G.ptrHold = G.ptrs.size > 0; G.holding = G.ptrHold || !!G.keys.Space; });
 on('blur', dropHold);
-document.addEventListener('visibilitychange', () => { if (document.hidden) dropHold(); });
+document.addEventListener('visibilitychange', () => { audio.setHidden(document.hidden); if (document.hidden) dropHold(); });
 on('keydown', (e) => {
  if (e.repeat) { G.keys[e.code] = true; return; }
  G.keys[e.code] = true;
@@ -492,7 +500,7 @@ on('keydown', (e) => {
  }
  else if (e.code === 'Space') { e.preventDefault(); G.holding = !G.paused && !G.panel; G.focusVisible = false; if (G.mode !== 'duel') primaryAction(); }
  else if (e.code === 'Escape') {
-  if (G.panel) { G.panel = null; G.inputLockT = 0.22; }
+  if (G.panel) closePanel();
   else { G.paused = !G.paused; if (G.paused) { G.holding = false; audio.creak(0, false); }
    else { G.holding = !!(G.keys.Space || G.ptrHold);
     if (G.keys.Space && (G.mode === 'bite' || G.mode === 'caught')) primaryAction(); } }
