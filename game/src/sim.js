@@ -1,5 +1,6 @@
 import { SPECIES,RARITY,ORDERS,GEAR,SPOTS,PHASES,MEDALS,TALES } from './data.js';
 const { max,min } = Math;
+const fail = (reason,x = {}) => ({ ok: false,reason,...x }); // uniform refusal shape
 // ---- deterministic rng, gear mechanisms, catch math ----
 export function makeRng(seed) {
  let s = (seed >>> 0) || 1;
@@ -261,10 +262,10 @@ export function pinDaily(save,dateStr) {
 }
 export function claimDaily(save,spIdx,spotIdx,phaseIdx,dateStr) {
  const daily = pinDaily(save,dateStr);
- if (!save) return { ok: false,reason: 'miss',daily };
- if (save.daily && save.daily.date === dateStr) return { ok: false,reason: 'done',daily };
+ if (!save) return fail('miss',{ daily });
+ if (save.daily && save.daily.date === dateStr) return fail('done',{ daily });
  if (spIdx !== daily.sp || spotIdx !== daily.spot || phaseIdx !== daily.phase)
-  return { ok: false,reason: 'miss',daily };
+  return fail('miss',{ daily });
  save.daily.date = dateStr; // keep the pin: chip keeps naming the caught fish
  save.coins = min(1e9,(save.coins || 0) + daily.bonus);
  if (!save.stats) save.stats = {};
@@ -274,28 +275,28 @@ export function claimDaily(save,spIdx,spotIdx,phaseIdx,dateStr) {
 export const orderAt = (n) => ORDERS[(((n |= 0) % 24) + 24) % 24];
 export function buyGear(save,gearId) {
  const g = GEAR.find(x => x.id === gearId);
- if (!g) return { ok: false,reason: 'unknown' };
+ if (!g) return fail('unknown');
  if (save.owned.includes(g.id)) { save.equipped[g.kind] = g.id; return { ok: true,reason: 'equipped',gear: g }; }
- if (!(save.coins >= g.price)) return { ok: false,reason: 'coins',gear: g };
+ if (!(save.coins >= g.price)) return fail('coins',{ gear: g });
  save.coins -= g.price; save.owned.push(g.id); save.equipped[g.kind] = g.id;
  return { ok: true,reason: 'bought',gear: g };
 }
 export function equipGear(save,gearId) {
  const g = GEAR.find(x => x.id === gearId);
- if (!g || !save.owned.includes(g.id)) return { ok: false,reason: 'unowned' };
+ if (!g || !save.owned.includes(g.id)) return fail('unowned');
  save.equipped[g.kind] = g.id; return { ok: true,reason: 'equipped',gear: g };
 }
 export function sellLedger(save) {
  const total = save.ledger.reduce((a,c) => a + (c.value > 0 ? c.value : 0),0);
- if (!save.ledger.length || total <= 0) return { ok: false,reason: 'empty',total: 0 };
+ if (!save.ledger.length || total <= 0) return fail('empty',{ total: 0 });
  save.coins = min(1e9,(save.coins || 0) + total); save.ledger = [];
  return { ok: true,reason: 'sold',total };
 }
 export function unlockSpot(save,i) {
  const spot = SPOTS[i];
- if (!spot) return { ok: false,reason: 'unknown' };
+ if (!spot) return fail('unknown');
  if (save.unlocked[i]) return { ok: true,reason: 'open',spot };
- if (!(save.coins >= spot.unlock)) return { ok: false,reason: 'coins',spot };
+ if (!(save.coins >= spot.unlock)) return fail('coins',{ spot });
  save.coins -= spot.unlock; save.unlocked[i] = true;
  return { ok: true,reason: 'unlocked',spot };
 }
@@ -329,6 +330,14 @@ export function queueToast(q,item) {
  if (item.medal) q.splice(q.filter(x => x.medal).length,0,item); // unlocks first, FIFO
  else q.push(item);
  return q;
+}
+// toasts hold while panel/pause/catch card owns the screen: never expire unseen
+export const toastHeld = (mode,panel,paused) => !!paused || !!panel || mode === 'caught';
+export function nextGearFocus(id,owned,equipped) { // where focus lands when buy/equip removes its button
+ const i = GEAR.findIndex(g => g.id === id);
+ for (let k = 1; k <= GEAR.length; k++) { const g = GEAR[(i + k) % GEAR.length];
+  if (equipped[g.kind] !== g.id) return `${owned.includes(g.id) ? 'equip' : 'buy'}:${g.id}`; }
+ return 'tab:shop';
 }
 export function ageToasts(q,dt) {
  dt = max(0,dt || 0);

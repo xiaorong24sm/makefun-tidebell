@@ -3,6 +3,7 @@ import { currentAt, tideForecast, gradeOf, GRADES, medalProgress, taleProgress, 
 const { max, min, sin, cos, abs, floor, PI } = Math;
 export const W = 1280, H = 720, SURFACE = 196, BED = 664;
 const ROD_TIP = { x: 272, y: 118 };
+const GOLD='#ffd94a',PALE='#ffe9a8',MIST='#bcd8ea',SAND='#ffd97a',ICE='#a8e8ff',CREAM='#fff3c8',FROST='#eaf6ff',MINT='#7ae89a'; // shared palette
 const RARCOL = { common:'#3a6a8a',fine:'#2e9e5b',rare:'#7a5ac4',legendary:'#c99327' };
 // TIDEBELL renderer: scenery, species forms, HUD, panels, settlement.
 const FONT = '"Segoe UI", system-ui,-apple-system,sans-serif';
@@ -45,6 +46,8 @@ function grad(ctx, y0, y1, stops) {
 // ---- canvas primitives shared by scenery, fish and panels ----
 const bp = (ctx) => ctx.beginPath(); // begin path
 const st = (ctx) => ctx.stroke(), fl = (ctx) => ctx.fill();
+const cf = (ctx) => { ctx.closePath(); fl(ctx); }; // close + fill a shaped path
+const mv = (ctx, x, y) => ctx.moveTo(x, y), ln = (ctx, x, y) => ctx.lineTo(x, y); // path pen
 const ink = (ctx, c) => { ctx.fillStyle = c; }, sv = (ctx) => ctx.save(), rs = (ctx) => ctx.restore();
 function disc(ctx, x, y, r, fill) {
  if (fill) ink(ctx, fill);
@@ -59,14 +62,14 @@ function ring(ctx, x, y, r, a0 = 0, a1 = 7) { // stroke an arc in current style
  bp(ctx); ctx.arc(x, y, r, a0, a1); st(ctx);
 }
 function seg(ctx, x1, y1, x2, y2) { // stroke one segment in current style
- bp(ctx); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); st(ctx);
+ bp(ctx); mv(ctx, x1, y1); ln(ctx, x2, y2); st(ctx);
 }
 function quad(ctx, x1, y1, cx, cy, x2, y2) { // stroke one curve in current style
- bp(ctx); ctx.moveTo(x1, y1); ctx.quadraticCurveTo(cx, cy, x2, y2); st(ctx);
+ bp(ctx); mv(ctx, x1, y1); ctx.quadraticCurveTo(cx, cy, x2, y2); st(ctx);
 }
 function polyPath(ctx, pts) { // closed polygon path; caller fills/strokes
  bp(ctx);
- pts.forEach(([px, py], i) => i ? ctx.lineTo(px, py) : ctx.moveTo(px, py));
+ pts.forEach(([px, py], i) => i ? ln(ctx, px, py) : mv(ctx, px, py));
  ctx.closePath();
 }
 function rr(ctx, x, y, w, h, r, fill, stroke) { // rounded rect
@@ -88,29 +91,29 @@ function icon(ctx, kind, x, y, s, color) {
  sv(ctx); ctx.translate(x, y); ctx.scale(s / 24, s / 24);
  ink(ctx, color); pen(ctx, color, 2.4); ctx.lineJoin = 'round';
  bp(ctx);
- if (kind === 'heart') { ctx.moveTo(0, 8); ctx.bezierCurveTo(-12, -2, -7, -11, 0, -5); ctx.bezierCurveTo(7, -11, 12, -2, 0, 8); fl(ctx); }
- else if (kind === 'eye') { ctx.moveTo(-11, 0); ctx.quadraticCurveTo(0, -10, 11, 0); ctx.quadraticCurveTo(0, 10, -11, 0); st(ctx); disc(ctx, 0, 0, 3.6); }
- else if (kind === 'bolt') { ctx.moveTo(3, -12); ctx.lineTo(-6, 2); ctx.lineTo(0, 2); ctx.lineTo(-3, 12); ctx.lineTo(7, -3); ctx.lineTo(1, -3); ctx.closePath(); fl(ctx); }
- else if (kind === 'moon') { ctx.arc(2, 0, 10, 0.6, 5.7); ctx.arc(7, -3, 8, 5.4, 0.9, true); ctx.closePath(); fl(ctx); }
- else if (kind === 'star') { for (let i = 0; i < 10; i++) { const a = -PI / 2 + i * PI / 5, r = i % 2 ? 5 : 11; ctx[i ? 'lineTo' : 'moveTo'](cos(a) * r, sin(a) * r); } ctx.closePath(); fl(ctx); }
+ if (kind === 'heart') { mv(ctx, 0, 8); ctx.bezierCurveTo(-12, -2, -7, -11, 0, -5); ctx.bezierCurveTo(7, -11, 12, -2, 0, 8); fl(ctx); }
+ else if (kind === 'eye') { mv(ctx, -11, 0); ctx.quadraticCurveTo(0, -10, 11, 0); ctx.quadraticCurveTo(0, 10, -11, 0); st(ctx); disc(ctx, 0, 0, 3.6); }
+ else if (kind === 'bolt') { mv(ctx, 3, -12); ln(ctx, -6, 2); ln(ctx, 0, 2); ln(ctx, -3, 12); ln(ctx, 7, -3); ln(ctx, 1, -3); cf(ctx); }
+ else if (kind === 'moon') { ctx.arc(2, 0, 10, 0.6, 5.7); ctx.arc(7, -3, 8, 5.4, 0.9, true); cf(ctx); }
+ else if (kind === 'star') { for (let i = 0; i < 10; i++) { const a = -PI / 2 + i * PI / 5, r = i % 2 ? 5 : 11; ctx[i ? 'lineTo' : 'moveTo'](cos(a) * r, sin(a) * r); } cf(ctx); }
  else if (kind === 'coin') { ctx.arc(0, 0, 10, 0, 7); fl(ctx); ink(ctx, '#00000047'); ctx.font = `800 13px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('c', 0, 1); }
  else if (kind === 'lock') { ctx.roundRect(-8, -2, 16, 12, 3); fl(ctx); bp(ctx); ctx.arc(0, -2, 6, PI, 0); st(ctx); }
- else if (kind === 'check') { ctx.moveTo(-9, 0); ctx.lineTo(-3, 7); ctx.lineTo(10, -8); st(ctx); }
+ else if (kind === 'check') { mv(ctx, -9, 0); ln(ctx, -3, 7); ln(ctx, 10, -8); st(ctx); }
  else if (kind === 'sun') { ctx.arc(0, 0, 6, 0, 7); fl(ctx); for (let i = 0; i < 8; i++) { const a = i * PI / 4; seg(ctx, cos(a) * 9, sin(a) * 9, cos(a) * 13, sin(a) * 13); } }
  else if (kind === 'sunrise' || kind === 'sunset') {
   ctx.arc(0, 3, 7, PI, 0); fl(ctx);
   seg(ctx, -13, 8, 13, 8);
   bp(ctx); const d = kind === 'sunrise' ? -1 : 1;
-  ctx.moveTo(0, d > 0 ? -13 : -4); ctx.lineTo(0, d > 0 ? -5 : -12);
-  ctx.moveTo(-4, d > 0 ? -9 : -8); ctx.lineTo(0, d > 0 ? -13 : -4); ctx.lineTo(4, d > 0 ? -9 : -8); st(ctx);
+  mv(ctx, 0, d > 0 ? -13 : -4); ln(ctx, 0, d > 0 ? -5 : -12);
+  mv(ctx, -4, d > 0 ? -9 : -8); ln(ctx, 0, d > 0 ? -13 : -4); ln(ctx, 4, d > 0 ? -9 : -8); st(ctx);
  }
- else if (kind === 'bell') { ctx.moveTo(-8, 8); ctx.quadraticCurveTo(-8, -8, 0, -10); ctx.quadraticCurveTo(8, -8, 8, 8); ctx.closePath(); fl(ctx); disc(ctx, 0, 11, 3); }
- else if (kind === 'fish') { ctx.moveTo(-11, 0); ctx.quadraticCurveTo(-2, -8, 8, -3); ctx.lineTo(12, -8); ctx.lineTo(12, 8); ctx.lineTo(8, 3); ctx.quadraticCurveTo(-2, 8, -11, 0); fl(ctx); }
- else if (kind === 'book') { ctx.roundRect(-9, -11, 18, 22, 3); st(ctx); bp(ctx); ctx.moveTo(-4, -5); ctx.lineTo(5, -5); ctx.moveTo(-4, 0); ctx.lineTo(5, 0); ctx.moveTo(-4, 5); ctx.lineTo(2, 5); st(ctx); }
+ else if (kind === 'bell') { mv(ctx, -8, 8); ctx.quadraticCurveTo(-8, -8, 0, -10); ctx.quadraticCurveTo(8, -8, 8, 8); cf(ctx); disc(ctx, 0, 11, 3); }
+ else if (kind === 'fish') { mv(ctx, -11, 0); ctx.quadraticCurveTo(-2, -8, 8, -3); ln(ctx, 12, -8); ln(ctx, 12, 8); ln(ctx, 8, 3); ctx.quadraticCurveTo(-2, 8, -11, 0); fl(ctx); }
+ else if (kind === 'book') { ctx.roundRect(-9, -11, 18, 22, 3); st(ctx); bp(ctx); mv(ctx, -4, -5); ln(ctx, 5, -5); mv(ctx, -4, 0); ln(ctx, 5, 0); mv(ctx, -4, 5); ln(ctx, 2, 5); st(ctx); }
  else if (kind === 'bag') { ctx.roundRect(-9, -4, 18, 15, 4); fl(ctx); bp(ctx); ctx.arc(0, -4, 6, PI, 0); st(ctx); }
  else if (kind === 'list') { for (let i = -1; i <= 1; i++) { disc(ctx, -8, i * 7, 2); seg(ctx, -3, i * 7, 10, i * 7); } }
- else if (kind === 'crown') { ctx.moveTo(-11, 8); ctx.lineTo(-11, -6); ctx.lineTo(-4, 1); ctx.lineTo(0, -10); ctx.lineTo(4, 1); ctx.lineTo(11, -6); ctx.lineTo(11, 8); ctx.closePath(); fl(ctx); }
- else if (kind === 'clock') { ctx.arc(0, 0, 10, 0, 7); st(ctx); bp(ctx); ctx.moveTo(0, 0); ctx.lineTo(0, -6); ctx.moveTo(0, 0); ctx.lineTo(5, 2); st(ctx); }
+ else if (kind === 'crown') { mv(ctx, -11, 8); ln(ctx, -11, -6); ln(ctx, -4, 1); ln(ctx, 0, -10); ln(ctx, 4, 1); ln(ctx, 11, -6); ln(ctx, 11, 8); cf(ctx); }
+ else if (kind === 'clock') { ctx.arc(0, 0, 10, 0, 7); st(ctx); bp(ctx); mv(ctx, 0, 0); ln(ctx, 0, -6); mv(ctx, 0, 0); ln(ctx, 5, 2); st(ctx); }
  rs(ctx);
 }
 const SHAPES = { slim: 0.30, round: 0.52, long: 0.20, flat: 0.62, bulky: 0.46, finned: 0.40,
@@ -120,12 +123,12 @@ const SHAPES = { slim: 0.30, round: 0.52, long: 0.20, flat: 0.62, bulky: 0.46, f
 function dorsalFinPath(ctx, sp, L, Hh) {
  const tall = ['bell', 'saint', 'crown', 'finned', 'crescent'].includes(sp.shape)
   || sp.name === 'Golden Reed King';
- bp(ctx); ctx.moveTo(L * 0.12, -Hh * 0.42);
+ bp(ctx); mv(ctx, L * 0.12, -Hh * 0.42);
  ctx.quadraticCurveTo(-L * 0.05, -Hh * (tall ? 0.80 : 0.72), -L * 0.26, -Hh * 0.34);
  ctx.quadraticCurveTo(-L * 0.05, -Hh * 0.30, L * 0.12, -Hh * 0.42);
 }
 function sharkFinPath(ctx, L, Hh) {
- bp(ctx); ctx.moveTo(L * 0.10, -Hh * 0.40);
+ bp(ctx); mv(ctx, L * 0.10, -Hh * 0.40);
  ctx.quadraticCurveTo(-L * 0.02, -Hh * 1.25, -L * 0.16, -Hh * 0.38);
  ctx.quadraticCurveTo(-L * 0.02, -Hh * 0.28, L * 0.10, -Hh * 0.40);
 }
@@ -145,7 +148,7 @@ function crescentPath(ctx, L, Hh) {
  ctx.closePath();
 }
 function bellGlyphPath(ctx, L, Hh) {
- bp(ctx); ctx.moveTo(-L * 0.030, Hh * 0.075);
+ bp(ctx); mv(ctx, -L * 0.030, Hh * 0.075);
  ctx.quadraticCurveTo(-L * 0.030, -Hh * 0.09, 0, -Hh * 0.115);
  ctx.quadraticCurveTo(L * 0.030, -Hh * 0.09, L * 0.030, Hh * 0.075); ctx.closePath();
 }
@@ -156,17 +159,17 @@ const pts = []; for (let i = 0; i < 7; i++) {
 const px = L * (0.32 - i * 0.115), py = -Hh * (0.50 - abs(i - 2.5) * 0.045);
 pts.push([px, py, Hh * (0.40 - i * 0.028)]);
 } bp(ctx); pts.forEach(([px, py, hgt], i) => {
-const tipX = px - L * 0.035, tipY = py - hgt * 0.96; if (!i) ctx.moveTo(px + L * 0.07, py + Hh * 0.04);
+const tipX = px - L * 0.035, tipY = py - hgt * 0.96; if (!i) mv(ctx, px + L * 0.07, py + Hh * 0.04);
 ctx.quadraticCurveTo(px + L * 0.015, py - hgt * 0.62, tipX, tipY);
 if (i < 6) ctx.quadraticCurveTo(px - L * 0.075, py - hgt * 0.34, pts[i + 1][0] + L * 0.045, pts[i + 1][1] - pts[i + 1][2] * 0.30);
-}); ctx.lineTo(pts[6][0] - L * 0.07, pts[6][1] + Hh * 0.08);
+}); ln(ctx, pts[6][0] - L * 0.07, pts[6][1] + Hh * 0.08);
 ctx.quadraticCurveTo(0, -Hh * 0.30, pts[0][0] + L * 0.07, pts[0][1] + Hh * 0.04); ctx.closePath();
 sv(ctx); ctx.globalAlpha *= 0.58; ink(ctx, fill); fl(ctx); rs(ctx);
 if (stroke) { pen(ctx, stroke, max(1.1, L * 0.010)); st(ctx); } ink(ctx, fill);
 for (const [px, py, hgt] of pts) {
-bp(ctx); ctx.moveTo(px + L * 0.045, py);
+bp(ctx); mv(ctx, px + L * 0.045, py);
 ctx.quadraticCurveTo(px - L * 0.01, py - hgt, px - L * 0.055, py - hgt * 0.92);
-ctx.lineTo(px - L * 0.06, py + Hh * 0.06); ctx.closePath(); fl(ctx);
+ln(ctx, px - L * 0.06, py + Hh * 0.06); cf(ctx);
 pen(ctx, '#fff6dc47', max(0.9, L * 0.007));
 seg(ctx, px - L * 0.01, py, px - L * 0.038, py - hgt * 0.88);
 }
@@ -223,14 +226,14 @@ function drawFish(ctx, sp, x, y, scale, dir, t, reveal, opts = {}) {
   }
   if (form === 'angler') {
    ctx.lineWidth = max(2, L * 0.032);
-   bp(ctx); ctx.moveTo(L * 0.26, -Hh * 0.44);
+   bp(ctx); mv(ctx, L * 0.26, -Hh * 0.44);
    ctx.quadraticCurveTo(L * 0.44, -Hh * 0.95, L * 0.56, -Hh * 0.52); st(ctx);
    disc(ctx, L * 0.56, -Hh * 0.52, max(3.5, Hh * 0.17)); st(ctx);
   }
   if (form === 'dragon' || form === 'catfish') {
    ctx.lineWidth = max(1.4, L * 0.018);
    for (const sgn of [-1, 1]) {
-    bp(ctx); ctx.moveTo(L * 0.46, Hh * 0.05 * sgn);
+    bp(ctx); mv(ctx, L * 0.46, Hh * 0.05 * sgn);
     ctx.quadraticCurveTo(L * 0.66, Hh * 0.28 * sgn, L * 0.60, Hh * 0.62 * sgn); st(ctx);
    }
   }
@@ -294,7 +297,7 @@ rs(ctx);
     if (form !== 'ray' && form !== 'eel') {
   for (const [a, wd] of [[0.16, 0.034], [0.58, 0.016]]) {
   pen(ctx, `rgba(255,248,222,${a})`, max(1.4, L * wd));
-  bp(ctx); ctx.moveTo((form === 'pike' ? L * 0.56 : L * 0.48), form === 'angler' ? Hh * 0.02 : -Hh * 0.05);
+  bp(ctx); mv(ctx, (form === 'pike' ? L * 0.56 : L * 0.48), form === 'angler' ? Hh * 0.02 : -Hh * 0.05);
   ctx.bezierCurveTo(L * 0.30, -Hh * 0.64, -L * 0.18, -Hh * 0.56, tailX + L * 0.02, -Hh * 0.15); st(ctx);
   }
   }
@@ -308,8 +311,8 @@ if (form === 'ray') { ctx.strokeStyle = sp.mark; ctx.globalAlpha *= 0.8; ctx.lin
    dorsalFinPath(ctx, sp, L, Hh); fl(ctx);
    pen(ctx, '#46280a38', max(0.9, L * 0.007));
    for (let i = 0; i < 4; i++) {
-    bp(ctx); ctx.moveTo(L * (0.06 - i * 0.085), -Hh * 0.38);
-    ctx.lineTo(L * (0.015 - i * 0.075), -Hh * (0.66 - abs(i - 1.4) * 0.07)); st(ctx);
+    bp(ctx); mv(ctx, L * (0.06 - i * 0.085), -Hh * 0.38);
+    ln(ctx, L * (0.015 - i * 0.075), -Hh * (0.66 - abs(i - 1.4) * 0.07)); st(ctx);
    }
   }
   if (form !== 'ray' && form !== 'eel') {
@@ -331,11 +334,11 @@ if (form === 'ray') { ctx.strokeStyle = sp.mark; ctx.globalAlpha *= 0.8; ctx.lin
    ctx.shadowBlur = 0;
   }
   if (form === 'crown') {
-   ink(ctx, '#ffd94a');
+   ink(ctx, GOLD);
    crownPath(ctx, L, Hh); fl(ctx);
   }
   if (form === 'crescent') {
-   ink(ctx, '#ffd97a'); ctx.shadowColor = '#ffd97a'; ctx.shadowBlur = 8;
+   ink(ctx, SAND); ctx.shadowColor = SAND; ctx.shadowBlur = 8;
    crescentPath(ctx, L, Hh); fl(ctx); ctx.shadowBlur = 0;
    pen(ctx, '#ffe9a8e6', max(2, L * 0.024));
    haloPath(ctx, L, Hh); st(ctx);
@@ -343,7 +346,7 @@ if (form === 'ray') { ctx.strokeStyle = sp.mark; ctx.globalAlpha *= 0.8; ctx.lin
   if (form === 'angler') {
    const lx = L * 0.56, ly = -Hh * 0.52 + sin(t * 2.6 + (opts.phase || 0)) * Hh * 0.06;
    pen(ctx, sp.mark, max(2.6, L * 0.04));
-   bp(ctx); ctx.moveTo(L * 0.26, -Hh * 0.44);
+   bp(ctx); mv(ctx, L * 0.26, -Hh * 0.44);
    ctx.quadraticCurveTo(L * 0.44, -Hh * 0.95, lx, ly); st(ctx);
    const lg = ctx.createRadialGradient(lx, ly, 1, lx, ly, Hh * 0.55);
    lg.addColorStop(0, '#fff4beff'); lg.addColorStop(0.4, '#ffe28c8c'); lg.addColorStop(1, '#ffdc7800');
@@ -351,13 +354,13 @@ if (form === 'ray') { ctx.strokeStyle = sp.mark; ctx.globalAlpha *= 0.8; ctx.lin
    disc(ctx, lx, ly, max(4.5, Hh * 0.19), '#fff3b0');
    ink(ctx, '#fff');
    for (let i = 0; i < 5; i++) { const px = L * (0.30 + i * 0.05);
-    bp(ctx); ctx.moveTo(px, Hh * 0.30); ctx.lineTo(px + L * 0.018, Hh * 0.08); ctx.lineTo(px + L * 0.036, Hh * 0.30); ctx.closePath(); fl(ctx); }
+    bp(ctx); mv(ctx, px, Hh * 0.30); ln(ctx, px + L * 0.018, Hh * 0.08); ln(ctx, px + L * 0.036, Hh * 0.30); cf(ctx); }
   }
   if (form === 'dragon' || form === 'catfish') {
    pen(ctx, sp.mark, max(1.6, L * 0.02));
    const sway = sin(t * 3 + (opts.phase || 0)) * Hh * 0.08;
    for (const sgn of [-1, 1]) {
-    bp(ctx); ctx.moveTo(L * 0.46, Hh * 0.05 * sgn);
+    bp(ctx); mv(ctx, L * 0.46, Hh * 0.05 * sgn);
     ctx.quadraticCurveTo(L * 0.66, Hh * (0.28 * sgn) + sway, L * 0.60, Hh * (0.62 * sgn) + sway * 1.6); st(ctx);
    }
    if (form === 'dragon') {
@@ -399,9 +402,9 @@ function scenery(ctx, G) {
  disc(ctx, sx, sy, save.phase === 3 ? 26 : 34, phase.sun);
  if (save.phase === 3) { disc(ctx, sx + 14, sy - 8, 22, phase.sky[1]); }
  ink(ctx, spot.far); ctx.globalAlpha = 0.75;
- bp(ctx); ctx.moveTo(0, SURFACE);
- for (let x = 0; x <= W; x += 80) ctx.lineTo(x, SURFACE - 26 - 34 * abs(sin(x * 0.004 + save.spot * 2)));
- ctx.lineTo(W, SURFACE); ctx.closePath(); fl(ctx); ctx.globalAlpha = 1;
+ bp(ctx); mv(ctx, 0, SURFACE);
+ for (let x = 0; x <= W; x += 80) ln(ctx, x, SURFACE - 26 - 34 * abs(sin(x * 0.004 + save.spot * 2)));
+ ln(ctx, W, SURFACE); cf(ctx); ctx.globalAlpha = 1;
  ink(ctx, grad(ctx, SURFACE, H, spot.water)); ctx.fillRect(0, SURFACE, W, H - SURFACE);
  ink(ctx, phase.tint); ctx.fillRect(0, SURFACE, W, H - SURFACE);
  if (!G.reduced) {
@@ -410,7 +413,7 @@ function scenery(ctx, G) {
   ink(ctx, save.phase === 3 ? '#bcd4ff' : '#fff8d8');
   for (let i = 0; i < 5; i++) {
    const x = 420 + i * 190 + sin(t * 0.24 + i * 1.7) * 26;
-   bp(ctx); ctx.moveTo(x, SURFACE); ctx.lineTo(x + 70, SURFACE); ctx.lineTo(x + 190, BED); ctx.lineTo(x + 60, BED); ctx.closePath(); fl(ctx);
+   bp(ctx); mv(ctx, x, SURFACE); ln(ctx, x + 70, SURFACE); ln(ctx, x + 190, BED); ln(ctx, x + 60, BED); cf(ctx);
   }
   rs(ctx);
  }
@@ -436,13 +439,13 @@ function scenery(ctx, G) {
  [[372, 0.16], [520, 0.26]].forEach(([y, a]) => {
   const g = ctx.createLinearGradient(0, y - 34, 0, y + 90);
   g.addColorStop(0, '#020c1a00'); g.addColorStop(1, `rgba(2,12,26,${a})`);
-  ink(ctx, g); bp(ctx); ctx.moveTo(0, bandEdge(y, 0));
-  for (let x = 32; x <= W; x += 32) ctx.lineTo(x, bandEdge(y, x));
-  ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath(); fl(ctx);
+  ink(ctx, g); bp(ctx); mv(ctx, 0, bandEdge(y, 0));
+  for (let x = 32; x <= W; x += 32) ln(ctx, x, bandEdge(y, x));
+  ln(ctx, W, H); ln(ctx, 0, H); cf(ctx);
  });
  ctx.strokeStyle = '#ffffff1a'; ctx.setLineDash([6, 10]); ctx.lineWidth = 1;
  [372, 520].forEach(y => { bp(ctx);
-  for (let x = 112; x <= W - 14; x += 28) { const yy = bandEdge(y, x); x === 112 ? ctx.moveTo(x, yy) : ctx.lineTo(x, yy); }
+  for (let x = 112; x <= W - 14; x += 28) { const yy = bandEdge(y, x); x === 112 ? mv(ctx, x, yy) : ln(ctx, x, yy); }
   st(ctx); });
  ctx.setLineDash([]);
  {
@@ -456,8 +459,8 @@ function scenery(ctx, G) {
    pen(ctx, `rgba(200,240,255,${a})`, 2.2);
    seg(ctx, x, y, x + cur.dir * len, y);
    bp(ctx);
-   ctx.moveTo(x + cur.dir * (len + 7), y);
-   ctx.lineTo(x + cur.dir * len, y - 4.5); ctx.lineTo(x + cur.dir * len, y + 4.5);
+   mv(ctx, x + cur.dir * (len + 7), y);
+   ln(ctx, x + cur.dir * len, y - 4.5); ln(ctx, x + cur.dir * len, y + 4.5);
    ctx.closePath(); ink(ctx, `rgba(200,240,255,${a + 0.08})`); fl(ctx);
   }
   rs(ctx);
@@ -467,16 +470,16 @@ function scenery(ctx, G) {
   ink(ctx, '#0614228c'); fl(ctx);
   pen(ctx, '#ffffff33', 1); st(ctx);
   ink(ctx, '#ffffffbf');
-  bp(ctx); ctx.moveTo(100, y); ctx.lineTo(112, y - 5); ctx.lineTo(112, y + 5); ctx.closePath(); fl(ctx);
+  bp(ctx); mv(ctx, 100, y); ln(ctx, 112, y - 5); ln(ctx, 112, y + 5); cf(ctx);
   text(ctx, label, 57, y + 1, 12, '#ffffffe0', 'center', 800);
  });
  drawSpotProps(ctx, G, spot);
  ink(ctx, spot.bed);
- bp(ctx); ctx.moveTo(0, H);
- for (let x = 0; x <= W; x += 64) ctx.lineTo(x, BED + 14 * sin(x * 0.01 + save.spot));
- ctx.lineTo(W, H); ctx.closePath(); fl(ctx);
+ bp(ctx); mv(ctx, 0, H);
+ for (let x = 0; x <= W; x += 64) ln(ctx, x, BED + 14 * sin(x * 0.01 + save.spot));
+ ln(ctx, W, H); cf(ctx);
  pen(ctx, '#ffffffbf', 2.5); bp(ctx);
- for (let x = 0; x <= W; x += 16) { const y = SURFACE + sin(x * 0.03 + t * 2.2) * 2.4; x ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+ for (let x = 0; x <= W; x += 16) { const y = SURFACE + sin(x * 0.03 + t * 2.2) * 2.4; x ? ln(ctx, x, y) : mv(ctx, x, y); }
  st(ctx);
  ink(ctx, '#ffffff80');
  for (let i = 0; i < 44; i++) { const x = (i * 211 + floor(t * 14) * 7) % W; ctx.globalAlpha = 0.15 + 0.4 * abs(sin(t * 1.6 + i * 2)); ctx.fillRect(x, SURFACE + 4 + (i % 4) * 5, 14, 2); }
@@ -502,9 +505,9 @@ function drawSpotProps(ctx, G, spot) {
     const postW = [10, 7.5, 11.5, 8, 10.5, 7], postD = [138, 106, 152, 114, 144, 102], postLean = [-3, 2, -2, 4, -3, 2];
   for (let i = 0; i < 6; i++) {
   const x = 466 + i * 162, w = postW[i] * 0.72; ink(ctx, '#3a2c1e57');
-  bp(ctx); ctx.moveTo(x - w, deckY + 10); ctx.lineTo(x + w, deckY + 10);
-  ctx.lineTo(x + w * 0.55, SURFACE + postD[i] * 0.70); ctx.lineTo(x - w * 0.55, SURFACE + postD[i] * 0.70);
-  ctx.closePath(); fl(ctx);
+  bp(ctx); mv(ctx, x - w, deckY + 10); ln(ctx, x + w, deckY + 10);
+  ln(ctx, x + w * 0.55, SURFACE + postD[i] * 0.70); ln(ctx, x - w * 0.55, SURFACE + postD[i] * 0.70);
+  cf(ctx);
   } for (let i = 0; i < 5; i++) {
   const x0 = 412 + i * 162, x1 = x0 + 162, y0 = SURFACE + 24, y1 = SURFACE + 98 + (i % 2) * 14;
   pen(ctx, '#2e201494', 7);
@@ -516,8 +519,8 @@ function drawSpotProps(ctx, G, spot) {
   const wood = ctx.createLinearGradient(x - w, 0, x + w, 0);
   wood.addColorStop(0, '#1e150df0'); wood.addColorStop(0.34, '#604428f0');
   wood.addColorStop(1, '#1a120bf0'); ink(ctx, wood);
-  bp(ctx); ctx.moveTo(x - w, deckY + 10); ctx.lineTo(x + w, deckY + 10);
-  ctx.lineTo(x + lean + bot, SURFACE + depth); ctx.lineTo(x + lean - bot, SURFACE + depth); ctx.closePath(); fl(ctx);
+  bp(ctx); mv(ctx, x - w, deckY + 10); ln(ctx, x + w, deckY + 10);
+  ln(ctx, x + lean + bot, SURFACE + depth); ln(ctx, x + lean - bot, SURFACE + depth); cf(ctx);
   for (let k = 0; k < 5; k++) {
   ink(ctx, `rgba(255,226,180,${0.26 - k * 0.045})`);
   ellipseFill(ctx, x + lean * k / 4 + sin(t * 2.2 + i * 1.7 + k * 1.5) * 3,
@@ -530,7 +533,7 @@ function drawSpotProps(ctx, G, spot) {
   }
   ink(ctx, '#3a2a18'); ctx.fillRect(384, SURFACE - 104, 8, 92); ctx.fillRect(1240, SURFACE - 104, 8, 92);
   pen(ctx, '#14100abf', 3); bp(ctx);
-  for (let x = 388; x <= 1244; x += 40) { const y = SURFACE - 100 + sin((x - 388) / 856 * PI * 4) * 9; x === 388 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
+  for (let x = 388; x <= 1244; x += 40) { const y = SURFACE - 100 + sin((x - 388) / 856 * PI * 4) * 9; x === 388 ? mv(ctx, x, y) : ln(ctx, x, y); }
   st(ctx);
   for (let i = 0; i < 5; i++) {
    const hangX = 470 + i * 190;
@@ -553,8 +556,8 @@ function drawSpotProps(ctx, G, spot) {
   for (let i = 0; i < 18; i++) {
    const x = 350 + i * 52, tall = 300 + (i % 4) * 70;
    pen(ctx, i % 2 ? '#126e4ad9' : '#0c543ce6', 13);
-   bp(ctx); ctx.moveTo(x, BED + 10);
-   for (let k = 1; k <= 4; k++) ctx.lineTo(x + sin(t * 0.7 + i + k * 1.2) * 16 * k / 2, BED + 10 - tall * k / 4);
+   bp(ctx); mv(ctx, x, BED + 10);
+   for (let k = 1; k <= 4; k++) ln(ctx, x + sin(t * 0.7 + i + k * 1.2) * 16 * k / 2, BED + 10 - tall * k / 4);
    st(ctx);
    ink(ctx, '#2ec48a80');
    for (let k = 1; k <= 3; k++) { ellipseFill(ctx, x + sin(t * 0.7 + i + k * 1.2) * 12, BED - tall * k / 3.4, 16, 7, 0.6); }
@@ -564,8 +567,8 @@ function drawSpotProps(ctx, G, spot) {
   for (let i = 0; i < 4; i++) {
    const x = 480 + i * 210;
    ctx.fillRect(x, 330, 34, BED - 330); ctx.fillRect(x + 130, 330, 34, BED - 330);
-   bp(ctx); ctx.arc(x + 82, 330, 82, PI, 0); ctx.lineTo(x + 164, 330); ctx.lineTo(x + 130, 330);
-   ctx.arc(x + 82, 330, 48, 0, PI, true); ctx.closePath(); fl(ctx);
+   bp(ctx); ctx.arc(x + 82, 330, 82, PI, 0); ln(ctx, x + 164, 330); ln(ctx, x + 130, 330);
+   ctx.arc(x + 82, 330, 48, 0, PI, true); cf(ctx);
   }
   ctx.fillRect(430, 636, 760, 30);
   for (let i = 0; i < 4; i++) {
@@ -576,8 +579,8 @@ function drawSpotProps(ctx, G, spot) {
   ink(ctx, '#e6f6ffeb');
   for (let i = 0; i < 6; i++) {
    const x = 400 + i * 155, wdt = 120 + (i % 3) * 40;
-   bp(ctx); ctx.moveTo(x, SURFACE + 4); ctx.lineTo(x + wdt * 0.4, SURFACE - 34 - (i % 2) * 22); ctx.lineTo(x + wdt, SURFACE + 4);
-   ctx.lineTo(x + wdt * 0.6, SURFACE + 66 + (i % 3) * 26); ctx.lineTo(x + wdt * 0.25, SURFACE + 50); ctx.closePath(); fl(ctx);
+   bp(ctx); mv(ctx, x, SURFACE + 4); ln(ctx, x + wdt * 0.4, SURFACE - 34 - (i % 2) * 22); ln(ctx, x + wdt, SURFACE + 4);
+   ln(ctx, x + wdt * 0.6, SURFACE + 66 + (i % 3) * 26); ln(ctx, x + wdt * 0.25, SURFACE + 50); cf(ctx);
   }
   ink(ctx, '#bee4f88c');
   for (let i = 0; i < 9; i++) { ellipseFill(ctx, 380 + i * 105, BED - 6 - (i % 3) * 14, 44, 15, 0); }
@@ -585,7 +588,7 @@ function drawSpotProps(ctx, G, spot) {
    for (let b = 0; b < 3; b++) {
     ctx.strokeStyle = ['#5affb459', '#78c8ff47', '#dc8cff38'][b];
     ctx.lineWidth = 16 - b * 4; bp(ctx);
-    for (let x = 300; x <= W; x += 40) { const y = 56 + b * 26 + sin(x * 0.006 + t * 0.5 + b) * 22; x === 300 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
+    for (let x = 300; x <= W; x += 40) { const y = 56 + b * 26 + sin(x * 0.006 + t * 0.5 + b) * 22; x === 300 ? mv(ctx, x, y) : ln(ctx, x, y); }
     st(ctx);
    }
   }
@@ -593,12 +596,12 @@ function drawSpotProps(ctx, G, spot) {
   for (let i = 0; i < 9; i++) {
   const x = 352 + i * 108 + ((i * 17) % 13), hgt = 132 + ((i * 67) % 196), wdt = 36 + ((i * 29) % 36);
   const lean = ((i * 13) % 19) - 9, top = BED - hgt, notch = 8 + ((i * 11) % 18);
-  ink(ctx, i % 2 ? '#221a1eed' : '#1a151af0'); bp(ctx); ctx.moveTo(x - 4, BED + 16);
-  ctx.lineTo(x + lean + wdt * 0.16, top + notch); ctx.lineTo(x + lean + wdt * 0.44, top);
-  ctx.lineTo(x + lean + wdt * 0.68, top + notch * 0.72); ctx.lineTo(x + lean + wdt * 0.92, top + 4);
-  ctx.lineTo(x + wdt + 5, BED + 16); ctx.closePath(); fl(ctx); ink(ctx, '#ff9e6033');
-  bp(ctx); ctx.moveTo(x + lean + wdt * 0.44, top); ctx.lineTo(x + lean + wdt * 0.68, top + notch * 0.72);
-  ctx.lineTo(x + wdt * 0.72, BED + 16); ctx.lineTo(x + wdt * 0.38, BED + 16); ctx.closePath(); fl(ctx);
+  ink(ctx, i % 2 ? '#221a1eed' : '#1a151af0'); bp(ctx); mv(ctx, x - 4, BED + 16);
+  ln(ctx, x + lean + wdt * 0.16, top + notch); ln(ctx, x + lean + wdt * 0.44, top);
+  ln(ctx, x + lean + wdt * 0.68, top + notch * 0.72); ln(ctx, x + lean + wdt * 0.92, top + 4);
+  ln(ctx, x + wdt + 5, BED + 16); cf(ctx); ink(ctx, '#ff9e6033');
+  bp(ctx); mv(ctx, x + lean + wdt * 0.44, top); ln(ctx, x + lean + wdt * 0.68, top + notch * 0.72);
+  ln(ctx, x + wdt * 0.72, BED + 16); ln(ctx, x + wdt * 0.38, BED + 16); cf(ctx);
   pen(ctx, '#ffb06e6b', 2.2);
   seg(ctx, x + lean + wdt * 0.44, top + 3, x + wdt * 0.40, BED - 8);
   pen(ctx, '#00000057', 2);
@@ -606,7 +609,7 @@ function drawSpotProps(ctx, G, spot) {
   seg(ctx, x + 4, yy, x + wdt - 5, yy + ((i + k) % 3 - 1) * 5); }
   } for (const fx of [468, 676]) {
   const fall = (inset, topY, botY) => {
-  bp(ctx); ctx.moveTo(fx + inset, topY + 26); ctx.quadraticCurveTo(fx + inset, topY, fx + 22, topY);
+  bp(ctx); mv(ctx, fx + inset, topY + 26); ctx.quadraticCurveTo(fx + inset, topY, fx + 22, topY);
   ctx.quadraticCurveTo(fx + 44 - inset, topY, fx + 44 - inset, topY + 26);
   ctx.bezierCurveTo(fx + 40 - inset, SURFACE + 40, fx + 47 - inset, SURFACE + 96, fx + 38 - inset, botY - 18);
   ctx.quadraticCurveTo(fx + 34 - inset, botY, fx + 22, botY);
@@ -645,8 +648,8 @@ function drawSpotProps(ctx, G, spot) {
   [[-26, -18, 13], [18, 24, 10], [30, -30, 8], [-8, 38, 7]].forEach(([dx, dy, r]) => {
    disc(ctx, mx + dx, my + dy, r); });
   pen(ctx, '#b4a68499', 1.6);
-  bp(ctx); ctx.moveTo(mx - 74, my); ctx.lineTo(mx + 74, my);
-  ctx.moveTo(mx, my - 74); ctx.lineTo(mx, my + 74); st(ctx);
+  bp(ctx); mv(ctx, mx - 74, my); ln(ctx, mx + 74, my);
+  mv(ctx, mx, my - 74); ln(ctx, mx, my + 74); st(ctx);
   for (let k = 0; k < 9; k++) {
    const ry = SURFACE + 16 + k * 30, rw = 46 + k * 13 + sin(t * 1.9 + k * 1.6) * 12;
    ink(ctx, `rgba(240,246,255,${0.30 - k * 0.026})`);
@@ -658,13 +661,13 @@ function drawSpotProps(ctx, G, spot) {
    sv(ctx); ctx.translate(bx, by); ctx.scale(sc, sc); ctx.rotate(sin(t * 1.3 + i) * 0.05);
    ellipseFill(ctx, 0, 12, 30, 4, 0, '#14243859');
    ink(ctx, '#f4efe2');
-   bp(ctx); ctx.moveTo(-30, 0); ctx.lineTo(30, 0); ctx.lineTo(16, 11); ctx.lineTo(-16, 11); ctx.closePath(); fl(ctx);
+   bp(ctx); mv(ctx, -30, 0); ln(ctx, 30, 0); ln(ctx, 16, 11); ln(ctx, -16, 11); cf(ctx);
    ink(ctx, '#e2d9c4');
-   bp(ctx); ctx.moveTo(0, 0); ctx.lineTo(0, -26); ctx.lineTo(19, 0); ctx.closePath(); fl(ctx);
+   bp(ctx); mv(ctx, 0, 0); ln(ctx, 0, -26); ln(ctx, 19, 0); cf(ctx);
    ink(ctx, '#fffaf0');
-   bp(ctx); ctx.moveTo(0, 0); ctx.lineTo(0, -26); ctx.lineTo(-15, 0); ctx.closePath(); fl(ctx);
+   bp(ctx); mv(ctx, 0, 0); ln(ctx, 0, -26); ln(ctx, -15, 0); cf(ctx);
    pen(ctx, '#786e58b2', 1.2);
-   bp(ctx); ctx.moveTo(-30, 0); ctx.lineTo(30, 0); ctx.moveTo(0, -26); ctx.lineTo(0, 11); st(ctx);
+   bp(ctx); mv(ctx, -30, 0); ln(ctx, 30, 0); mv(ctx, 0, -26); ln(ctx, 0, 11); st(ctx);
    rs(ctx);
   }
   pen(ctx, '#e2eaf680', 3);
@@ -676,12 +679,12 @@ function drawSpotProps(ctx, G, spot) {
   ink(ctx, spot.near);
   for (let i = 0; i < 7; i++) {
    const x = 340 + i * 140, hgt = 90 + (i % 4) * 52;
-   bp(ctx); ctx.moveTo(x, BED + 20); ctx.lineTo(x + 26, BED - hgt * 0.55); ctx.lineTo(x + 58, BED - hgt); ctx.lineTo(x + 96, BED - hgt * 0.4); ctx.lineTo(x + 124, BED + 20); ctx.closePath(); fl(ctx);
+   bp(ctx); mv(ctx, x, BED + 20); ln(ctx, x + 26, BED - hgt * 0.55); ln(ctx, x + 58, BED - hgt); ln(ctx, x + 96, BED - hgt * 0.4); ln(ctx, x + 124, BED + 20); cf(ctx);
   }
   for (let i = 0; i < 46; i++) {
    const x = 330 + ((i * 197) % 920), y = 250 + ((i * 131) % 380) + sin(t + i) * 6;
    ctx.globalAlpha = 0.25 + 0.6 * abs(sin(t * 1.4 + i * 1.3));
-   ink(ctx, i % 3 ? '#7ae8ff' : '#ffd97a');
+   ink(ctx, i % 3 ? '#7ae8ff' : SAND);
    disc(ctx, x, y, 2.4);
   }
   ctx.globalAlpha = 1;
@@ -709,8 +712,8 @@ function boat(ctx, G) {
  const hull = ctx.createLinearGradient(0, -8, 0, 42);
  hull.addColorStop(0, '#9a683c'); hull.addColorStop(0.55, '#7a4e28'); hull.addColorStop(1, '#54341a');
  ink(ctx, hull);
- bp(ctx); ctx.moveTo(-108, -8); ctx.lineTo(112, -8); ctx.lineTo(84, 30);
- ctx.quadraticCurveTo(0, 46, -80, 30); ctx.closePath(); fl(ctx);
+ bp(ctx); mv(ctx, -108, -8); ln(ctx, 112, -8); ln(ctx, 84, 30);
+ ctx.quadraticCurveTo(0, 46, -80, 30); cf(ctx);
  sv(ctx); ctx.clip();
  pen(ctx, '#2e1a0a8c', 2);
  [4, 16, 27].forEach(y => { quad(ctx, -104, y, 0, y + 9, 104, y - 2); });
@@ -720,11 +723,11 @@ function boat(ctx, G) {
  rr(ctx, -114, -15, 232, 10, 5, '#b07f45');
  ink(ctx, '#8a5f30'); ctx.fillRect(-114, -7, 232, 3);
  ink(ctx, '#6a4423');
- bp(ctx); ctx.moveTo(104, -14); ctx.lineTo(118, -30); ctx.lineTo(122, -14); ctx.closePath(); fl(ctx);
- bp(ctx); ctx.moveTo(-112, -14); ctx.lineTo(-120, -26); ctx.lineTo(-104, -14); ctx.closePath(); fl(ctx);
+ bp(ctx); mv(ctx, 104, -14); ln(ctx, 118, -30); ln(ctx, 122, -14); cf(ctx);
+ bp(ctx); mv(ctx, -112, -14); ln(ctx, -120, -26); ln(ctx, -104, -14); cf(ctx);
  ink(ctx, '#7a5226'); ctx.fillRect(-38, -16, 62, 7);
  pen(ctx, '#3a2a18', 4);
- bp(ctx); ctx.moveTo(112, -26); ctx.lineTo(112, -54); ctx.lineTo(126, -54); st(ctx);
+ bp(ctx); mv(ctx, 112, -26); ln(ctx, 112, -54); ln(ctx, 126, -54); st(ctx);
  glow(ctx, 126, -42, 56, '#ffcd6ef2', '#ffaa3c00');
  rr(ctx, 117, -54, 18, 5, 2, '#8a5f16');
  rr(ctx, 118, -50, 16, 21, 5, '#f2b64a');
@@ -754,30 +757,30 @@ function boat(ctx, G) {
  const coat = ctx.createLinearGradient(-14, 0, 16, 0);
  coat.addColorStop(0, '#22364a'); coat.addColorStop(0.6, '#33506c'); coat.addColorStop(1, '#27425c');
  ink(ctx, coat);
- bp(ctx); ctx.moveTo(-13, 2); ctx.quadraticCurveTo(-15, -26, -6, -40);
+ bp(ctx); mv(ctx, -13, 2); ctx.quadraticCurveTo(-15, -26, -6, -40);
  ctx.quadraticCurveTo(4, -47, 12, -40); ctx.quadraticCurveTo(17, -22, 14, 2);
- ctx.quadraticCurveTo(0, 7, -13, 2); ctx.closePath(); fl(ctx);
+ ctx.quadraticCurveTo(0, 7, -13, 2); cf(ctx);
  ink(ctx, '#16222f'); ctx.fillRect(-13, -8, 27, 6);
  ink(ctx, '#f2c44a'); ctx.fillRect(2, -8, 6, 6);
  pen(ctx, '#ffffff38', 2);
  quad(ctx, -9, -38, -12, -20, -10, -2);
  const scarfWave = G.reduced ? 0 : sin(t * 2.8) * 3;
  ink(ctx, '#e8c84a');
- bp(ctx); ctx.moveTo(-8, -42); ctx.quadraticCurveTo(-30, -40 + scarfWave, -40, -28 + scarfWave * 1.6);
- ctx.quadraticCurveTo(-26, -30 + scarfWave, -6, -34); ctx.closePath(); fl(ctx);
+ bp(ctx); mv(ctx, -8, -42); ctx.quadraticCurveTo(-30, -40 + scarfWave, -40, -28 + scarfWave * 1.6);
+ ctx.quadraticCurveTo(-26, -30 + scarfWave, -6, -34); cf(ctx);
  rr(ctx, -8, -46, 22, 9, 4, ctx.fillStyle);
  ink(ctx, '#c9a52e'); ctx.fillRect(-8, -40, 22, 3);
  disc(ctx, 4, -56, 12, '#eebd94');
  disc(ctx, 15, -54, 3.4, '#dfa878');
  disc(ctx, 0, -55, 3.2);
- ink(ctx, '#5a3a20'); bp(ctx); ctx.arc(1, -60, 11.5, PI * 0.95, PI * 1.75); ctx.lineTo(1, -60); fl(ctx);
+ ink(ctx, '#5a3a20'); bp(ctx); ctx.arc(1, -60, 11.5, PI * 0.95, PI * 1.75); ln(ctx, 1, -60); fl(ctx);
  disc(ctx, 10, -57, 1.9, '#22303e');
  pen(ctx, '#784628b2', 1.8);
  ring(ctx, 9, -49, 4.5, 0.3, 1.7);
  ink(ctx, '#c4532e');
  ellipseFill(ctx, 4, -65, 19, 5.5, -0.06);
- bp(ctx); ctx.moveTo(-7, -65); ctx.quadraticCurveTo(-6, -79, 4, -79);
- ctx.quadraticCurveTo(15, -79, 15, -65); ctx.closePath(); fl(ctx);
+ bp(ctx); mv(ctx, -7, -65); ctx.quadraticCurveTo(-6, -79, 4, -79);
+ ctx.quadraticCurveTo(15, -79, 15, -65); cf(ctx);
  ink(ctx, '#8f3a1e'); ctx.fillRect(-7, -69, 22, 4.5);
  ellipseFill(ctx, 0, -76, 7, 2.6, -0.2, '#ffd2b480');
  pen(ctx, '#22364a', 8.5);
@@ -809,7 +812,7 @@ function boat(ctx, G) {
   seg(ctx, a.x, a.y, b.x, b.y);
  }
  pen(ctx, '#ffe1b480', 1.4);
- bp(ctx); for (let i = 0; i <= 14; i++) { const q = rodPt(i / 14); i ? ctx.lineTo(q.x, q.y - 1.6) : ctx.moveTo(q.x, q.y - 1.6); } st(ctx);
+ bp(ctx); for (let i = 0; i <= 14; i++) { const q = rodPt(i / 14); i ? ln(ctx, q.x, q.y - 1.6) : mv(ctx, q.x, q.y - 1.6); } st(ctx);
  for (const u of [0.38, 0.58, 0.76, 0.90, 1]) {
   const q = rodPt(u);
   pen(ctx, '#c8d4e0bf', 1.4);
@@ -828,9 +831,9 @@ function bellLure(ctx, x, y, t, glowScale = 1) {
  glow(ctx, x, y, 44 * glowScale, '#ffdc82d9', '#ffc85000');
  sv(ctx); ctx.translate(x, y); ctx.rotate(sin(t * 2.7) * 0.34);
  const bg = ctx.createLinearGradient(-9, 0, 9, 0);
- bg.addColorStop(0, '#b8862a'); bg.addColorStop(0.45, '#ffd97a'); bg.addColorStop(1, '#a8741e');
+ bg.addColorStop(0, '#b8862a'); bg.addColorStop(0.45, SAND); bg.addColorStop(1, '#a8741e');
  ink(ctx, bg);
- bp(ctx); ctx.moveTo(-10, 9); ctx.quadraticCurveTo(-10, -10, 0, -13); ctx.quadraticCurveTo(10, -10, 10, 9); ctx.closePath(); fl(ctx);
+ bp(ctx); mv(ctx, -10, 9); ctx.quadraticCurveTo(-10, -10, 0, -13); ctx.quadraticCurveTo(10, -10, 10, 9); cf(ctx);
  ink(ctx, '#8a5f16'); ctx.fillRect(-11, 8, 22, 4);
  disc(ctx, sin(t * 2.7 - 0.7) * 4.5, 15, 3.6, '#ffeeb0');
  pen(ctx, '#8a5f16', 2.4);
@@ -840,13 +843,13 @@ function bellLure(ctx, x, y, t, glowScale = 1) {
 function foreground(ctx, G) {
 if (!['lure', 'duel', 'bite'].includes(G.mode)) return; const t = G.reduced ? 0 : G.time, night = G.save.phase === 3;
 sv(ctx); for (const side of [0, 1]) {
-const bx = side ? W : 0, dir = side ? -1 : 1; ink(ctx, '#04121e80'); bp(ctx); ctx.moveTo(bx, H);
+const bx = side ? W : 0, dir = side ? -1 : 1; ink(ctx, '#04121e80'); bp(ctx); mv(ctx, bx, H);
 ctx.quadraticCurveTo(bx + dir * 26, H - 142, bx + dir * 96, H - 108);
 ctx.quadraticCurveTo(bx + dir * 168, H - 70, bx + dir * 214, H - 30);
-ctx.lineTo(bx + dir * 226, H); ctx.closePath(); fl(ctx); for (let i = 0; i < 6; i++) {
+ln(ctx, bx + dir * 226, H); cf(ctx); for (let i = 0; i < 6; i++) {
 const x = bx + dir * (14 + i * 27), tall = 152 - i * 14 + (i % 2) * 22;
 const sway = sin(t * 0.75 + i * 1.4 + side * 2) * (9 - i);
-pen(ctx, `rgba(5,26,34,${0.60 - i * 0.06})`, 15 - i * 1.7); bp(ctx); ctx.moveTo(x, H + 6);
+pen(ctx, `rgba(5,26,34,${0.60 - i * 0.06})`, 15 - i * 1.7); bp(ctx); mv(ctx, x, H + 6);
 ctx.quadraticCurveTo(x + dir * sway * 0.4, H - tall * 0.58, x + dir * (sway + 8), H - tall); st(ctx);
 ink(ctx, '#08262c57');
 ellipseFill(ctx, x + dir * (sway + 14), H - tall * 0.68, 17 - i, 6.5, dir * 0.55);
@@ -855,7 +858,7 @@ ellipseFill(ctx, x + dir * (sway + 14), H - tall * 0.68, 17 - i, 6.5, dir * 0.55
 const y = BED - 30 + i * 12;
 ctx.strokeStyle = night ? `rgba(170,205,255,${0.13 - i * 0.024})` : `rgba(255,236,190,${0.15 - i * 0.028})`;
 ctx.lineWidth = 3.4 - i * 0.5; bp(ctx); for (let x = 210; x <= W - 210; x += 42) {
-const yy = y + sin(x * 0.018 + t * 1.15 + i * 1.8) * 4.5; x === 210 ? ctx.moveTo(x, yy) : ctx.lineTo(x, yy);
+const yy = y + sin(x * 0.018 + t * 1.15 + i * 1.8) * 4.5; x === 210 ? mv(ctx, x, yy) : ln(ctx, x, yy);
 } st(ctx);
 } for (let i = 0; i < 18; i++) {
 const x = 36 + ((i * 239 + t * (5 + i % 4)) % (W - 72));
@@ -883,13 +886,13 @@ export function render(ctx, G) {
    ctx.globalAlpha = min(1, f.reactT);
    disc(ctx, bx, by, 15, '#081826cc');
    pen(ctx, '#ffffff80', 1.5); st(ctx);
-   icon(ctx, b.icon, bx, by, 19, { heart: '#ff8ab0', eye: '#a8e8ff', bolt: '#ffd94a', moon: '#c4c8ff' }[b.icon]);
+   icon(ctx, b.icon, bx, by, 19, { heart: '#ff8ab0', eye: ICE, bolt: GOLD, moon: '#c4c8ff' }[b.icon]);
    ctx.globalAlpha = 1;
   }
   if (f.reveal > 0.75 && f.state !== 'flee') {
    const sp = SPECIES[f.sp];
    namePill(ctx, sp.name, f.x, f.y + sp.size * f.scale * 0.34 + 18, 14,
-    sp.rarity === 'legendary' ? '#ffd94a' : null);
+    sp.rarity === 'legendary' ? GOLD : null);
   }
  }
  for (const r of G.rings) {
@@ -904,8 +907,8 @@ export function render(ctx, G) {
   for (let i = 0; i < 24; i++) {
    const ang = i / 24 * PI * 2 + r.r * 0.004, long = i % 6 === 0;
    bp(ctx);
-   ctx.moveTo(r.x + cos(ang) * (r.r - (long ? 13 : 7)), r.y + sin(ang) * (r.r - (long ? 13 : 7)));
-   ctx.lineTo(r.x + cos(ang) * (r.r + 2), r.y + sin(ang) * (r.r + 2));
+   mv(ctx, r.x + cos(ang) * (r.r - (long ? 13 : 7)), r.y + sin(ang) * (r.r - (long ? 13 : 7)));
+   ln(ctx, r.x + cos(ang) * (r.r + 2), r.y + sin(ang) * (r.r + 2));
    st(ctx);
   }
  }
@@ -916,7 +919,7 @@ export function render(ctx, G) {
   ctx.strokeStyle = '#ffffff8c'; ctx.setLineDash([3, 9]); ctx.lineWidth = 2.5; bp(ctx);
   for (let i = 0; i <= 20; i++) {
    const u = i / 20, x = tip.tipX + (p.x - tip.tipX) * u, y = tip.tipY + (SURFACE - tip.tipY) * u - sin(u * PI) * 90;
-   i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+   i ? ln(ctx, x, y) : mv(ctx, x, y);
   }
   st(ctx); ctx.setLineDash([]);
   pen(ctx, '#ffe6a0e6', 2.5);
@@ -942,9 +945,9 @@ export function render(ctx, G) {
     const qx = (1-u)*(1-u)*tip.tipX + 2*(1-u)*u*mx + u*u*target.x;
     const qy = (1-u)*(1-u)*tip.tipY + 2*(1-u)*u*my + u*u*target.y;
     const vib = sin(u * 34 - G.time * 52) * amp * sin(u * PI);
-    i ? ctx.lineTo(qx, qy + vib) : ctx.moveTo(qx, qy);
+    i ? ln(ctx, qx, qy + vib) : mv(ctx, qx, qy);
    }
-  } else { ctx.moveTo(tip.tipX, tip.tipY); ctx.quadraticCurveTo(mx, my, target.x, target.y); }
+  } else { mv(ctx, tip.tipX, tip.tipY); ctx.quadraticCurveTo(mx, my, target.x, target.y); }
   st(ctx);
   ctx.setLineDash([]);
   if (target.y > SURFACE + 8) {
@@ -962,7 +965,7 @@ export function render(ctx, G) {
   }
   if (G.mode === 'lure' || G.mode === 'cast') {
    bellLure(ctx, G.lure.x, G.lure.y, G.time, G.ringCooldown <= 0 ? 1.15 : 0.8);
-   if (G.ringCooldown <= 0) text(ctx, 'RING', G.lure.x, G.lure.y - 34, 13, '#ffe9a8', 'center', 800);
+   if (G.ringCooldown <= 0) text(ctx, 'RING', G.lure.x, G.lure.y - 34, 13, PALE, 'center', 800);
   } else if (G.hookedFish) {
    const f = G.hookedFish, sp = SPECIES[f.sp];
    const thrash = G.mode === 'duel' && G.duel.state === 'surge' ? 2.2 : 1;
@@ -985,16 +988,16 @@ export function render(ctx, G) {
       1.8 + (i % 3));
     }
     const nameY = G.hooked.y - sp.size * f.scale * 0.50 - 26;
-    namePill(ctx, sp.name, G.hooked.x, nameY, 17, sp.rarity === 'legendary' ? '#ffd94a' : null);
+    namePill(ctx, sp.name, G.hooked.x, nameY, 17, sp.rarity === 'legendary' ? GOLD : null);
     if (sp.rarity === 'legendary') {
      ctx.font = `800 12px ${FONT}`;
      const tw = ctx.measureText('LEGENDARY').width + 34;
      const tx = max(8, min(W - tw - 8, G.hooked.x - tw / 2));
      bp(ctx); ctx.roundRect(tx, nameY - 42, tw, 24, 12);
      ink(ctx, '#926014f5'); fl(ctx);
-     pen(ctx, '#ffd94a', 1.6); st(ctx);
+     pen(ctx, GOLD, 1.6); st(ctx);
      icon(ctx, 'star', tx + 16, nameY - 30, 15, '#ffeeb0');
-     text(ctx, 'LEGENDARY', tx + tw / 2 + 8, nameY - 29, 12, '#fff3c8', 'center', 800);
+     text(ctx, 'LEGENDARY', tx + tw / 2 + 8, nameY - 29, 12, CREAM, 'center', 800);
     }
    }
   }
@@ -1020,36 +1023,36 @@ export function render(ctx, G) {
  if (!G.panel && G.mode === 'duel') tensionMeter(ctx, G);
  if (G.flash) { ctx.globalAlpha = max(0, G.flash.a); ink(ctx, G.flash.color); ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
  if (G.panel) drawPanel(ctx, G);
+ if (!G.panel && G.mode === 'caught' && G.landT > 0.45) settleBanner(ctx, G, 118);
+ if (!G.panel && G.mode === 'caught' && G.landT <= 0.45) catchCard(ctx, G);
+ if (!G.panel && G.mode === 'title') titleScreen(ctx, G);
+ if (G.paused) pauseScreen(ctx, G);
  if (G.toast) {
   ctx.font = `700 19px ${FONT}`;
   const tw = min(W - 32, max(500, ctx.measureText(G.toast.text).width + 48));
   const ty = (G.panel || G.mode === 'duel' || G.mode === 'bite') ? 66 : H - 136;
   chip(ctx, W / 2 - tw / 2, ty, tw, 44, '#081826f0');
-  text(ctx, G.toast.text, W / 2, ty + 23, 19, '#ffe9a8', 'center', 700);
+  text(ctx, G.toast.text, W / 2, ty + 23, 19, PALE, 'center', 700);
  }
- if (!G.panel && G.mode === 'caught' && G.landT > 0.45) settleBanner(ctx, G, 118);
- if (!G.panel && G.mode === 'caught' && G.landT <= 0.45) catchCard(ctx, G);
- if (!G.panel && G.mode === 'title') titleScreen(ctx, G);
- if (G.paused) pauseScreen(ctx, G);
  specStrip(ctx, G);
 }
 function button(ctx, G, x, y, w, h, action, label, opts = {}) {
  const hover = G.mouse.x >= x && G.mouse.x <= x + w && G.mouse.y >= y && G.mouse.y <= y + h;
  chip(ctx, x, y, w, h, opts.fill || (hover ? '#1c405ceb' : '#081826c7'));
  if (G.focusAction === action && G.focusVisible) {
-  pen(ctx, '#ffd94a', 3);
+  pen(ctx, GOLD, 3);
   rr(ctx, x - 3, y - 3, w + 6, h + 6, 14, null, ctx.strokeStyle);
  }
- if (opts.icon) icon(ctx, opts.icon, x + 20, y + h / 2, 20, opts.iconColor || '#ffd97a');
+ if (opts.icon) icon(ctx, opts.icon, x + 20, y + h / 2, 20, opts.iconColor || SAND);
  text(ctx, label, x + (opts.icon ? 38 : w / 2), y + h / 2 + 1, opts.size || 16, opts.color || '#fff', opts.icon ? 'left' : 'center', 700);
  G.buttons.push({ x, y, w, h, action });
 }
 function specStrip(ctx, G) {
  const c = collection(G.save);
  ink(ctx, '#04101cf0'); ctx.fillRect(0, H - 28, W, 28);
- ink(ctx, '#ffd94a'); ctx.fillRect(0, H - 28, W, 2);
+ ink(ctx, GOLD); ctx.fillRect(0, H - 28, W, 2);
  text(ctx, `48 SPECIES = 8 SPOTS x 6  ·  20 GEAR  ·  24 ORDERS  ·  24 MEDALS  ·  24 TALES  ·  COLLECTION ${c.got}/${c.total} (${c.pct}%)`,
-  W / 2, H - 13, 15.5, '#ffe9a8', 'center', 800);
+  W / 2, H - 13, 15.5, PALE, 'center', 800);
 }
 function settleBanner(ctx, G, y) {
  const c = G.lastCatch; if (!c) return;
@@ -1057,35 +1060,35 @@ function settleBanner(ctx, G, y) {
  ctx.font = `900 32px ${FONT}`;
  const w = ctx.measureText(label).width + 56;
  chip(ctx, W / 2 - w / 2, y - 26, w, 52, '#5c3a06f5');
- pen(ctx, '#ffd94a', 2);
+ pen(ctx, GOLD, 2);
  rr(ctx, W / 2 - w / 2, y - 26, w, 52, 12, null, ctx.strokeStyle);
- text(ctx, label, W / 2, y + 1, 32, '#fff3c8', 'center', 900);
+ text(ctx, label, W / 2, y + 1, 32, CREAM, 'center', 900);
 }
 // ---- HUD: status, spots, loadout, grouped rail ----
 function hud(ctx, G) {
  const save = G.save, spot = SPOTS[save.spot], phase = PHASES[save.phase];
  chip(ctx, 16, 14, 442, 52);
- icon(ctx, phase.icon, 44, 40, 26, '#ffd97a');
+ icon(ctx, phase.icon, 44, 40, 26, SAND);
  text(ctx, spot.name, 66, 32, 20, '#fff', 'left', 800);
- text(ctx, `${phase.name}  ·  cast ${save.casts + 1}`, 66, 54, 14, '#bcd8ea', 'left', 600);
+ text(ctx, `${phase.name}  ·  cast ${save.casts + 1}`, 66, 54, 14, MIST, 'left', 600);
  {
   const cur = currentAt(save.spot, save.phase), fc = tideForecast(save.spot, save.phase);
   pen(ctx, '#ffffff38', 1);
   seg(ctx, 252, 22, 252, 58);
-  text(ctx, `Current ${cur.arrow} ${cur.label}`, 264, 32, 15.5, '#a8e8ff', 'left', 800);
-  text(ctx, `Next: ${fc.nextName}, current ${fc.trend}`, 264, 54, 13.5, '#bcd8ea', 'left', 600);
+  text(ctx, `Current ${cur.arrow} ${cur.label}`, 264, 32, 15.5, ICE, 'left', 800);
+  text(ctx, `Next: ${fc.nextName}, current ${fc.trend}`, 264, 54, 13.5, MIST, 'left', 600);
  }
  chip(ctx, W - 416, 14, 400, 52);
- icon(ctx, 'coin', W - 388, 40, 24, '#ffd94a');
- text(ctx, `${save.coins}`, W - 368, 41, 21, '#ffe9a8', 'left', 800);
- icon(ctx, 'fish', W - 268, 40, 24, '#a8e8ff');
+ icon(ctx, 'coin', W - 388, 40, 24, GOLD);
+ text(ctx, `${save.coins}`, W - 368, 41, 21, PALE, 'left', 800);
+ icon(ctx, 'fish', W - 268, 40, 24, ICE);
  text(ctx, `${save.totalCaught} caught`, W - 248, 41, 17, '#fff', 'left', 700);
  icon(ctx, 'book', W - 118, 40, 22, '#c4f0c8');
  text(ctx, `${Object.keys(save.journal).length}/48 ${collection(save).journalPct}%`, W - 98, 41, 15.5, '#fff', 'left', 700);
  if (G.golden) {
   chip(ctx, W / 2 - 170, 14, 340, 52, '#5c3a06e0');
-  icon(ctx, 'clock', W / 2 - 140, 40, 24, '#ffd94a');
-  text(ctx, `GOLDEN ${Math.ceil(G.golden.t)}s  score ${G.golden.score}/par 500  x${G.combo}`, W / 2 - 118, 41, 16.5, '#ffe9a8', 'left', 800);
+  icon(ctx, 'clock', W / 2 - 140, 40, 24, GOLD);
+  text(ctx, `GOLDEN ${Math.ceil(G.golden.t)}s  score ${G.golden.score}/par 500  x${G.combo}`, W / 2 - 118, 41, 16.5, PALE, 'left', 800);
  }
  const sw = 106, sx = 198;
  SPOTS.forEach((s, i) => {
@@ -1094,19 +1097,19 @@ function hud(ctx, G) {
   text(ctx, s.short, x + sw / 2, y + 14, 14, locked ? '#c4d8e6' : '#fff', 'center', 800);
   if (locked) {
    icon(ctx, 'lock', x + sw / 2 - 26, y + 31, 13, '#c4d8e6');
-   icon(ctx, 'coin', x + sw / 2 - 8, y + 31, 13, '#ffd94a');
-   text(ctx, `${s.unlock}`, x + sw / 2 + 2, y + 32, 12.5, '#ffe9a8', 'left', 800);
+   icon(ctx, 'coin', x + sw / 2 - 8, y + 31, 13, GOLD);
+   text(ctx, `${s.unlock}`, x + sw / 2 + 2, y + 32, 12.5, PALE, 'left', 800);
   } else text(ctx, `key ${i + 1}`, x + sw / 2, y + 32, 11, '#ffffff99', 'center', 700);
  });
  { const nm = (k) => gearName(save, k);
   chip(ctx, 14, H - 142, 332, 62, '#061422b8');
-  icon(ctx, 'bolt', 34, H - 110, 18, '#ffd94a');
-  text(ctx, `Rod: ${nm('rod')}`, 48, H - 128, 13.5, '#ffe9a8', 'left', 800);
-  text(ctx, `Bell: ${nm('bell')}`, 48, H - 110, 13.5, '#a8e8ff', 'left', 800);
+  icon(ctx, 'bolt', 34, H - 110, 18, GOLD);
+  text(ctx, `Rod: ${nm('rod')}`, 48, H - 128, 13.5, PALE, 'left', 800);
+  text(ctx, `Bell: ${nm('bell')}`, 48, H - 110, 13.5, ICE, 'left', 800);
   text(ctx, `Bait: ${nm('bait')}`, 48, H - 92, 13.5, '#c4f0c8', 'left', 800); }
  chip(ctx, 14, H - 74, 168, 40, '#0614229e');
- icon(ctx, 'bell', 36, H - 53, 19, '#ffd94a');
- text(ctx, 'T I D E B E L L', 54, H - 52, 15, '#ffe9a8', 'left', 900);
+ icon(ctx, 'bell', 36, H - 53, 19, GOLD);
+ text(ctx, 'T I D E B E L L', 54, H - 52, 15, PALE, 'left', 900);
  const rail = [['shop', 'bag', 'Shop'], ['journal', 'book', 'Journal'], ['orders', 'list', 'Orders'],
   ['medals', 'star', `Medals ${save.medals.length}/24`], ['tales', 'book', `Tales ${save.tales.length}/24`],
   ['ledger', 'coin', `Ledger ${save.ledger.length}`]];
@@ -1134,47 +1137,47 @@ function hud(ctx, G) {
   ctx.font = `700 17px ${FONT}`;
   const wdt = ctx.measureText(hints[G.mode]).width + 36;
   chip(ctx, W / 2 - wdt / 2, 76, wdt, 40);
-  text(ctx, hints[G.mode], W / 2, 97, 17, '#eaf6ff', 'center', 700);
+  text(ctx, hints[G.mode], W / 2, 97, 17, FROST, 'center', 700);
  }
  if (G.combo > 1 && !G.golden) {
   chip(ctx, 16, 228, 150, 40, '#5c3a06e0');
-  icon(ctx, 'bolt', 40, 248, 20, '#ffd94a');
-  text(ctx, `Combo x${G.combo}`, 58, 249, 17, '#ffe9a8', 'left', 800);
+  icon(ctx, 'bolt', 40, 248, 20, GOLD);
+  text(ctx, `Combo x${G.combo}`, 58, 249, 17, PALE, 'left', 800);
  }
 }
 function biteBanner(ctx, G) {
  const s = G.reduced ? 1 : 1 + sin(G.time * 18) * 0.06;
  sv(ctx); ctx.translate(W / 2, 150); ctx.scale(s, s);
  chip(ctx, -170, -42, 340, 84, '#a02018f0');
- icon(ctx, 'bolt', -128, 0, 40, '#ffd94a');
+ icon(ctx, 'bolt', -128, 0, 40, GOLD);
  text(ctx, 'BITE!', 16, -12, 46, '#fff', 'center', 900);
- text(ctx, 'Space / Click to hook', 16, 26, 17, '#ffe9a8', 'center', 700);
+ text(ctx, 'Space / Click to hook', 16, 26, 17, PALE, 'center', 700);
  rs(ctx);
 }
 function tensionMeter(ctx, G) {
  const d = G.duel, x = W / 2 - 280, y = H - 182, w = 560, h = 30;
  chip(ctx, x - 20, y - 54, w + 40, 146, '#081826e0');
- text(ctx, 'LINE TENSION', x, y - 30, 15, '#bcd8ea', 'left', 800);
+ text(ctx, 'LINE TENSION', x, y - 30, 15, MIST, 'left', 800);
  const tiring = (d.fatigue || 0) > 0;
  if (tiring) {
   bp(ctx); ctx.roundRect(x + 138, y - 44, 118, 28, 14);
   ink(ctx, '#5c3a06f2'); fl(ctx);
-  pen(ctx, '#ffd94a', 1.6); st(ctx);
-  icon(ctx, 'clock', x + 160, y - 30, 18, '#ffd94a');
-  text(ctx, 'TIRING', x + 210, y - 30, 15, '#ffe9a8', 'center', 900);
+  pen(ctx, GOLD, 1.6); st(ctx);
+  icon(ctx, 'clock', x + 160, y - 30, 18, GOLD);
+  text(ctx, 'TIRING', x + 210, y - 30, 15, PALE, 'center', 900);
  }
  const feinting = d.feintT > 0 && d.state === 'calm';
  const stateLabel = feinting ? 'FEINT! Reel again!'
   : d.state === 'surge' ? (d.big ? 'BIG SURGE! RELEASE!' : 'SURGE! RELEASE!')
   : d.state === 'warn' ? (d.big ? 'BIG SURGE INCOMING...' : 'SURGE INCOMING...')
   : tiring ? 'TIRING - reel now!' : 'Reel in the green band';
- text(ctx, stateLabel, x + w, y - 30, 17, feinting ? '#a8e8ff' : d.state === 'calm' ? '#c4f0c8' : '#ffb0a0', 'right', 800);
+ text(ctx, stateLabel, x + w, y - 30, 17, feinting ? ICE : d.state === 'calm' ? '#c4f0c8' : '#ffb0a0', 'right', 800);
  ctx.font = `800 17px ${FONT}`;
  const labelW = ctx.measureText(stateLabel).width;
- if (feinting) icon(ctx, 'eye', x + w - labelW - 20, y - 30, 20, '#a8e8ff');
+ if (feinting) icon(ctx, 'eye', x + w - labelW - 20, y - 30, 20, ICE);
  else if (d.state !== 'calm') {
-  icon(ctx, 'bolt', x + w - labelW - 20, y - 30, 20, '#ffd94a');
-  if (d.big) icon(ctx, 'bolt', x + w - labelW - 40, y - 30, 20, '#ffd94a');
+  icon(ctx, 'bolt', x + w - labelW - 20, y - 30, 20, GOLD);
+  if (d.big) icon(ctx, 'bolt', x + w - labelW - 40, y - 30, 20, GOLD);
  }
  const zones = [[0, 0.30, '#3a6a8a', 'SLACK'], [0.30, 0.72, '#1e7a44', 'GREEN'], [0.72, 0.92, '#a85a10', 'HOT'], [0.92, 1, '#d83a2e', 'SNAP']];
  for (const [a, b, c, label] of zones) {
@@ -1183,26 +1186,26 @@ function tensionMeter(ctx, G) {
  }
  const nx = x + min(1, d.tension / 100) * w;
  ink(ctx, '#fff'); pen(ctx, '#10202e', 2);
- bp(ctx); ctx.moveTo(nx, y - 10); ctx.lineTo(nx - 9, y - 24); ctx.lineTo(nx + 9, y - 24); ctx.closePath(); fl(ctx); st(ctx);
+ bp(ctx); mv(ctx, nx, y - 10); ln(ctx, nx - 9, y - 24); ln(ctx, nx + 9, y - 24); cf(ctx); st(ctx);
  ctx.fillRect(nx - 2.5, y - 4, 5, h + 8);
- text(ctx, 'FISH', x + 2, y + h + 24, 13, '#bcd8ea', 'left', 800);
+ text(ctx, 'FISH', x + 2, y + h + 24, 13, MIST, 'left', 800);
  rr(ctx, x + 54, y + h + 17, w - 134, 13, 6, '#ffffff2e');
  rr(ctx, x + 54, y + h + 17, (w - 134) * (1 - min(1, d.dist)), 13, 6, '#7ae8ff');
- text(ctx, 'BOAT', x + w - 2, y + h + 24, 13, '#ffe9a8', 'right', 800);
+ text(ctx, 'BOAT', x + w - 2, y + h + 24, 13, PALE, 'right', 800);
  { const sp = SPECIES[G.hookedFish.sp], est = catchValue(sp, (sp.kg[0] + sp.kg[1]) / 2);
   const ord = G.save.orders.find(o => o.sp === G.hookedFish.sp);
   text(ctx, `SNAP/SLIP -${est}c + bait`, x + 2, y + h + 48, 14.5, '#ff9a8a', 'left', 800);
   text(ctx, d.slack > 0.3 ? `SLACK! slips in ${max(0, 1.9 - d.slack).toFixed(1)}s`
    : ord ? `ORDER ${ord.got}/${ord.count} -> +${ord.bonus}c` : `Golden par 500 · best ${G.save.bestGolden}`,
-   W / 2, y + h + 48, 14.5, d.slack > 0.3 ? '#ffb0a0' : '#a8e8ff', 'center', 800);
-  text(ctx, `LAND +~${est}c`, x + w - 2, y + h + 48, 15.5, '#7ae89a', 'right', 900); }
+   W / 2, y + h + 48, 14.5, d.slack > 0.3 ? '#ffb0a0' : ICE, 'center', 800);
+  text(ctx, `LAND +~${est}c`, x + w - 2, y + h + 48, 15.5, MINT, 'right', 900); }
 }
 function catchCard(ctx, G) {
  const c = G.lastCatch, sp = SPECIES[c.sp], x = W / 2 - 240, y = 168, w = 480, h = 330;
  ink(ctx, '#040e1873'); ctx.fillRect(0, 0, W, H);
  chip(ctx, x, y, w, h, '#0a1e2ef5');
  settleBanner(ctx, G, 118);
- ctx.strokeStyle = sp.rarity === 'legendary' ? '#ffd94a' : '#ffffff59';
+ ctx.strokeStyle = sp.rarity === 'legendary' ? GOLD : '#ffffff59';
  ctx.lineWidth = sp.rarity === 'legendary' ? 3.5 : 1.5;
  rr(ctx, x, y, w, h, 12, null, ctx.strokeStyle);
  text(ctx, 'CAUGHT!', W / 2, y + 38, 30, '#fff', 'center', 900);
@@ -1210,23 +1213,23 @@ function catchCard(ctx, G) {
   const n = sp.rarity === 'legendary' ? 16 : sp.rarity === 'rare' ? 11 : (c.isNew || c.grade === 'TROPHY') ? 9 : sp.rarity === 'fine' ? 6 : 0;
   for (let i = 0; i < n; i++) { const a = i / n * PI * 2 + (G.reduced ? 0 : G.time * 0.7);
    ctx.globalAlpha = 0.45 + 0.55 * abs(sin(G.time * 3 + i * 1.7));
-   if (i % 3) disc(ctx, W / 2 + cos(a) * 168, y + 122 + bob + sin(a) * 52, 3, '#ffe9a8');
-   else icon(ctx, 'star', W / 2 + cos(a) * 168, y + 122 + bob + sin(a) * 52, 15, '#ffd94a'); }
+   if (i % 3) disc(ctx, W / 2 + cos(a) * 168, y + 122 + bob + sin(a) * 52, 3, PALE);
+   else icon(ctx, 'star', W / 2 + cos(a) * 168, y + 122 + bob + sin(a) * 52, 15, GOLD); }
   ctx.globalAlpha = 1;
   drawFish(ctx, sp, W / 2, y + 122 + bob, min(1.85, 280 / sp.size), 1, G.time, 1,
    { wiggle: 0.7, tilt: G.reduced ? 0 : sin(G.time * 2.6) * 0.06 }); }
  text(ctx, sp.name, W / 2, y + 196, 30, '#fff', 'center', 800);
- for (let i = 0; i < RARITY[sp.rarity].stars; i++) icon(ctx, 'star', W / 2 - (RARITY[sp.rarity].stars - 1) * 15 + i * 30, y + 228, 24, '#ffd94a');
+ for (let i = 0; i < RARITY[sp.rarity].stars; i++) icon(ctx, 'star', W / 2 - (RARITY[sp.rarity].stars - 1) * 15 + i * 30, y + 228, 24, GOLD);
  { const gr = GRADES.find(g => g.id === c.grade) || gradeOf(sp, c.kg);
   const label = gr.id === 'TROPHY' ? 'TROPHY GRADE' : `${gr.label} GRADE`;
   ctx.font = `800 15px ${FONT}`; const gw = ctx.measureText(label).width + 52;
   bp(ctx); ctx.roundRect(W / 2 - gw / 2, y + 240, gw, 30, 15);
   ink(ctx, gr.id === 'TROPHY' ? '#926014f7' : '#163a54f2'); fl(ctx);
-  pen(ctx, gr.id === 'TROPHY' ? '#ffd94a' : '#ffffff59', 1.6); st(ctx);
-  icon(ctx, gr.icon, W / 2 - gw / 2 + 20, y + 255, 18, '#ffd94a');
-  text(ctx, label, W / 2 + 10, y + 256, 15, '#fff3c8', 'center', 800);
+  pen(ctx, gr.id === 'TROPHY' ? GOLD : '#ffffff59', 1.6); st(ctx);
+  icon(ctx, gr.icon, W / 2 - gw / 2 + 20, y + 255, 18, GOLD);
+  text(ctx, label, W / 2 + 10, y + 256, 15, CREAM, 'center', 800);
  }
- text(ctx, `${RARITY[sp.rarity].name}  ·  ${c.kg.toFixed(2)} kg  ·  ${SPOTS[sp.spot].name}`, W / 2, y + 286, 16, '#bcd8ea', 'center', 600);
+ text(ctx, `${RARITY[sp.rarity].name}  ·  ${c.kg.toFixed(2)} kg  ·  ${SPOTS[sp.spot].name}`, W / 2, y + 286, 16, MIST, 'center', 600);
  { const col = collection(G.save), crate = G.save.ledger.reduce((a, f) => a + f.value, 0);
   text(ctx, `Collection ${col.got}/${col.total} (${col.pct}%)  ·  crate ${G.save.ledger.length} fish  ·  settlement +${crate}c`,
    W / 2, y + 313, 16.5, '#c4f0c8', 'center', 800); }
@@ -1236,9 +1239,9 @@ function dailyChip(ctx, G, x, y, w) {
  const d = G.daily; if (!d) return;
  const done = G.save.daily.date === d.date;
  chip(ctx, x, y, w, 36, done ? '#163a28eb' : '#5c3a06e0');
- icon(ctx, done ? 'check' : 'bell', x + 24, y + 18, 19, '#ffd94a');
+ icon(ctx, done ? 'check' : 'bell', x + 24, y + 18, 19, GOLD);
  text(ctx, `Daily Tide: catch a ${SPECIES[d.sp].name} - ${SPOTS[d.spot].short}, ${PHASES[d.phase].name} - +${d.bonus}c${done ? ' - done today' : ''}`,
-  x + 44, y + 19, 15.5, '#ffe9a8', 'left', 800);
+  x + 44, y + 19, 15.5, PALE, 'left', 800);
 }
 // ---- panels: shop, journal, orders, medals, tales, ledger, help ----
 function drawPanel(ctx, G) {
@@ -1249,41 +1252,41 @@ function drawPanel(ctx, G) {
   button(ctx, G, x + 24 + i * 102, y + 18, 96, 42, `tab:${id}`, id[0].toUpperCase() + id.slice(1),
   { fill: G.panel === id ? '#926014f2' : undefined }));
  button(ctx, G, x + w - 76, y + 18, 52, 42, 'close-panel', 'X', { size: 18 });
- icon(ctx, 'coin', x + w - 166, y + 39, 22, '#ffd94a');
- text(ctx, `${G.save.coins}`, x + w - 148, y + 40, 20, '#ffe9a8', 'left', 800);
+ icon(ctx, 'coin', x + w - 166, y + 39, 22, GOLD);
+ text(ctx, `${G.save.coins}`, x + w - 148, y + 40, 20, PALE, 'left', 800);
  ({ shop: panelShop, journal: panelJournal, orders: panelOrders, medals: panelMedals,
   tales: panelTales, ledger: panelLedger }[G.panel] || panelHelp)(ctx, G, x, y, w);
 }
 function panelShop(ctx, G, x, y, w) {
- text(ctx, '20 gear: every rod, bell and bait changes a rule, not just power. Loadout shows in the HUD.', x + 28, y + 88, 15.5, '#bcd8ea');
+ text(ctx, '20 gear: every rod, bell and bait changes a rule, not just power. Loadout shows in the HUD.', x + 28, y + 88, 15.5, MIST);
  const kinds = [['rod', 'RODS x8 - mechanisms'], ['bell', 'BELLS x4 - mechanisms'], ['bait', 'BAIT x8 - mechanisms']];
  kinds.forEach(([kind, label], col) => {
   const cx = x + 24 + col * 292;
-  text(ctx, label, cx, y + 112, 15, '#ffd97a', 'left', 800);
+  text(ctx, label, cx, y + 112, 15, SAND, 'left', 800);
   GEAR.filter(g => g.kind === kind).forEach((g, i) => {
    const gy = y + 124 + i * 50, owned = G.save.owned.includes(g.id), equipped = G.save.equipped[kind] === g.id;
    chip(ctx, cx, gy, 280, 46, equipped ? '#463410f2' : '#102c42e6');
-   icon(ctx, kind === 'bell' ? 'bell' : kind === 'rod' ? 'bolt' : 'heart', cx + 20, gy + 14, 19, '#ffd97a');
+   icon(ctx, kind === 'bell' ? 'bell' : kind === 'rod' ? 'bolt' : 'heart', cx + 20, gy + 14, 19, SAND);
    text(ctx, g.name, cx + 36, gy + 14, 15, '#fff', 'left', 800);
-   wrapText(ctx, g.desc, cx + 14, gy + 31, 252, 13, '#c4e2f2');
-   if (equipped) { icon(ctx, 'check', cx + 262, gy + 15, 18, '#7ae89a'); text(ctx, 'ON', cx + 232, gy + 15, 11, '#7ae89a', 'left', 800); }
+   wrapText(ctx, g.desc, cx + 14, gy + 36, 252, 12.5, '#c4e2f2'); // desc row clears the button above
+   if (equipped) { icon(ctx, 'check', cx + 262, gy + 15, 18, MINT); text(ctx, 'ON', cx + 232, gy + 15, 11, MINT, 'left', 800); }
    else if (owned) button(ctx, G, cx + 196, gy + 5, 76, 26, `equip:${g.id}`, 'Equip', { size: 13.5 });
-   else button(ctx, G, cx + 188, gy + 5, 84, 26, `buy:${g.id}`, `Buy ${g.price}c`, { size: 13.5, color: G.save.coins >= g.price ? '#ffe9a8' : '#8aa4b8' });
+   else button(ctx, G, cx + 188, gy + 5, 84, 26, `buy:${g.id}`, `Buy ${g.price}c`, { size: 13.5, color: G.save.coins >= g.price ? PALE : '#8aa4b8' });
   });
  });
  { const cx = x + 316, gy = y + 324, nm = (k) => gearName(G.save, k);
   chip(ctx, cx, gy, 280, 188, '#0c2438eb');
-  text(ctx, 'EQUIPPED LOADOUT', cx + 16, gy + 24, 14, '#ffd97a', 'left', 800);
+  text(ctx, 'EQUIPPED LOADOUT', cx + 16, gy + 24, 14, SAND, 'left', 800);
   text(ctx, `Rod: ${nm('rod')}`, cx + 16, gy + 54, 15, '#fff', 'left', 700);
   text(ctx, `Bell: ${nm('bell')}`, cx + 16, gy + 82, 15, '#fff', 'left', 700);
   text(ctx, `Bait: ${nm('bait')}`, cx + 16, gy + 110, 15, '#fff', 'left', 700);
-  text(ctx, `Owned ${G.save.owned.length}/20 gear`, cx + 16, gy + 142, 14, '#a8e8ff', 'left', 800);
-  text(ctx, 'Mix rod + bell + bait', cx + 16, gy + 166, 13, '#bcd8ea', 'left', 600); }
+  text(ctx, `Owned ${G.save.owned.length}/20 gear`, cx + 16, gy + 142, 14, ICE, 'left', 800);
+  text(ctx, 'Mix rod + bell + bait', cx + 16, gy + 166, 13, MIST, 'left', 600); }
 }
 function panelJournal(ctx, G, x, y, w) {
  const got = Object.keys(G.save.journal).length;
  { const c = collection(G.save);
-  text(ctx, `Journal ${got}/48 (${c.journalPct}%) · Collection ${c.got}/${c.total} (${c.pct}%): medals ${c.medals}/24 (${c.medalsPct}%) · tales ${c.tales}/24 (${c.talesPct}%)`, x + 28, y + 92, 16.5, '#bcd8ea'); }
+  text(ctx, `Journal ${got}/48 (${c.journalPct}%) · Collection ${c.got}/${c.total} (${c.pct}%): medals ${c.medals}/24 (${c.medalsPct}%) · tales ${c.tales}/24 (${c.talesPct}%)`, x + 28, y + 92, 16.5, MIST); }
  SPECIES.forEach((sp, i) => {
   const col = i % 8, row = floor(i / 8);
   const cx = x + 20 + col * 107, cy = y + 114 + row * 68;
@@ -1295,8 +1298,8 @@ function panelJournal(ctx, G, x, y, w) {
   if (rec) {
    text(ctx, sp.name, cx + 49, cy + 41, sp.name.length > 15 ? 9.5 : 11, '#fff', 'center', 700);
    text(ctx, `best ${rec.bestKg.toFixed(2)} kg x${rec.count}`, cx + 49, cy + 53, 9.5, '#a8c8dc', 'center', 600);
-   if (sp.rarity === 'legendary') icon(ctx, 'star', cx + 87, cy + 13, 14, '#ffd94a');
-   if (rec.trophy) icon(ctx, 'crown', cx + 13, cy + 13, 15, '#ffd94a');
+   if (sp.rarity === 'legendary') icon(ctx, 'star', cx + 87, cy + 13, 14, GOLD);
+   if (rec.trophy) icon(ctx, 'crown', cx + 13, cy + 13, 15, GOLD);
   } else {
    text(ctx, '???', cx + 49, cy + 42, 12, '#7a94a8', 'center', 700);
    text(ctx, SPOTS[sp.spot].short, cx + 49, cy + 54, 9.5, '#93b4c8', 'center', 700);
@@ -1304,19 +1307,19 @@ function panelJournal(ctx, G, x, y, w) {
  });
 }
 function panelOrders(ctx, G, x, y, w) {
- text(ctx, 'Harbor orders: land the fish, the bonus pays itself. 24 orders rotate.', x + 28, y + 92, 17, '#bcd8ea');
+ text(ctx, 'Harbor orders: land the fish, the bonus pays itself. 24 orders rotate.', x + 28, y + 92, 17, MIST);
  {
   const ty = y + 108, fc = tideForecast(G.save.spot, G.save.phase);
   chip(ctx, x + 28, ty, w - 56, 40, '#0c2438eb');
-  text(ctx, 'TIDE', x + 44, ty + 21, 13, '#ffd97a', 'left', 800);
+  text(ctx, 'TIDE', x + 44, ty + 21, 13, SAND, 'left', 800);
   PHASES.forEach((ph, i) => {
    const c = currentAt(G.save.spot, i), cx = x + 96 + i * 156;
    if (i === G.save.phase) { bp(ctx); ctx.roundRect(cx - 6, ty + 5, 150, 30, 9);
     ink(ctx, '#926014d9'); fl(ctx); }
-   icon(ctx, ph.icon, cx + 10, ty + 20, 16, '#ffd97a');
+   icon(ctx, ph.icon, cx + 10, ty + 20, 16, SAND);
    text(ctx, `${ph.name} ${c.arrow} ${c.label}`, cx + 24, ty + 21, 13.5, '#fff', 'left', 700);
   });
-  text(ctx, `Next: ${fc.nextName}, ${fc.trend}`, x + w - 44, ty + 21, 14.5, '#a8e8ff', 'right', 800);
+  text(ctx, `Next: ${fc.nextName}, ${fc.trend}`, x + w - 44, ty + 21, 14.5, ICE, 'right', 800);
  }
  dailyChip(ctx, G, x + 28, y + 154, w - 56);
  G.save.orders.forEach((o, i) => {
@@ -1325,40 +1328,40 @@ function panelOrders(ctx, G, x, y, w) {
   drawFish(ctx, sp, x + 130, cy + 41, min(1.5, 170 / sp.size), 1, G.time, 1, { wiggle: 0.5 });
   text(ctx, `Catch ${o.count} x ${sp.name}`, x + 250, cy + 27, 24, '#fff', 'left', 800);
   text(ctx, `${SPOTS[sp.spot].name}  ·  active: ${sp.phases.map(p => PHASES[p].name).join(' / ')}  ·  ${BEHAVIOR[sp.behavior].label}`, x + 250, cy + 52, 16, '#a8c8dc');
-  for (let k = 0; k < o.count; k++) icon(ctx, k < o.got ? 'check' : 'fish', x + 264 + k * 34, cy + 70, 20, k < o.got ? '#7ae89a' : '#5a7a90');
-  text(ctx, `target ${o.got}/${o.count}`, x + 264 + o.count * 34 + 8, cy + 70, 15, '#a8e8ff', 'left', 800);
-  icon(ctx, 'coin', x + w - 190, cy + 28, 24, '#ffd94a');
-  text(ctx, `+${o.bonus} bonus`, x + w - 168, cy + 29, 22, '#ffe9a8', 'left', 800);
+  for (let k = 0; k < o.count; k++) icon(ctx, k < o.got ? 'check' : 'fish', x + 264 + k * 34, cy + 70, 20, k < o.got ? MINT : '#5a7a90');
+  text(ctx, `target ${o.got}/${o.count}`, x + 264 + o.count * 34 + 8, cy + 70, 15, ICE, 'left', 800);
+  icon(ctx, 'coin', x + w - 190, cy + 28, 24, GOLD);
+  text(ctx, `+${o.bonus} bonus`, x + w - 168, cy + 29, 22, PALE, 'left', 800);
  });
  const tip = TIPS[floor(G.time / 5) % TIPS.length];
  chip(ctx, x + 28, y + 492, w - 56, 34, '#0c2438eb');
- icon(ctx, 'bell', x + 52, y + 509, 18, '#ffd94a');
- text(ctx, `Tip: ${tip}`, x + 72, y + 510, 15.5, '#eaf6ff', 'left', 700);
+ icon(ctx, 'bell', x + 52, y + 509, 18, GOLD);
+ text(ctx, `Tip: ${tip}`, x + 72, y + 510, 15.5, FROST, 'left', 700);
 }
 function panelMedals(ctx, G, x, y, w) {
- text(ctx, `Medals: ${G.save.medals.length}/24 earned (${collection(G.save).medalsPct}%). Locked medals show live progress.`, x + 28, y + 92, 17, '#bcd8ea');
+ text(ctx, `Medals: ${G.save.medals.length}/24 earned (${collection(G.save).medalsPct}%). Locked medals show live progress.`, x + 28, y + 92, 17, MIST);
  MEDALS.forEach((m, i) => {
   const cx = x + 20 + (i % 4) * 214, cy = y + 112 + floor(i / 4) * 68;
   const p = medalProgress(G.save, m), on = G.save.medals.includes(m.id);
   chip(ctx, cx, cy, 206, 60, on ? '#463410f2' : '#0c2032e6');
-  icon(ctx, m.icon, cx + 22, cy + 20, 20, on ? '#ffd94a' : '#7a94a8');
+  icon(ctx, m.icon, cx + 22, cy + 20, 20, on ? GOLD : '#7a94a8');
   text(ctx, m.name, cx + 40, cy + 20, 14.5, on ? '#fff' : '#c4d8e6', 'left', 800);
-  icon(ctx, on ? 'check' : 'lock', cx + 188, cy + 20, 15, on ? '#7ae89a' : '#7a94a8');
+  icon(ctx, on ? 'check' : 'lock', cx + 188, cy + 20, 15, on ? MINT : '#7a94a8');
   text(ctx, m.desc, cx + 14, cy + 38, 11.5, '#a8c8dc');
-  progressBar(ctx, cx + 14, cy + 48, 128, p.value / p.target, on ? '#ffd94a' : '#7ae8ff');
-  text(ctx, `${p.value}/${p.target}`, cx + 192, cy + 52, 11.5, '#ffe9a8', 'right', 800);
+  progressBar(ctx, cx + 14, cy + 48, 128, p.value / p.target, on ? GOLD : '#7ae8ff');
+  text(ctx, `${p.value}/${p.target}`, cx + 192, cy + 52, 11.5, PALE, 'right', 800);
  });
 }
 function panelTales(ctx, G, x, y, w) {
  const c = collection(G.save);
- text(ctx, `Harbor Tales: ${c.tales}/24 unlocked (${c.talesPct}%). Field notes from the harbor, earned by real catches.`, x + 28, y + 92, 16.5, '#bcd8ea');
+ text(ctx, `Harbor Tales: ${c.tales}/24 unlocked (${c.talesPct}%). Field notes from the harbor, earned by real catches.`, x + 28, y + 92, 16.5, MIST);
  TALES.forEach((t, i) => {
   const cx = x + 20 + (i % 4) * 214, cy = y + 112 + floor(i / 4) * 68;
   const p = taleProgress(G.save, t), on = G.save.tales.includes(t.id);
   chip(ctx, cx, cy, 206, 60, on ? '#463410f2' : '#0c2032e6');
-  icon(ctx, on ? 'book' : 'lock', cx + 20, cy + 17, 18, on ? '#ffd94a' : '#7a94a8');
+  icon(ctx, on ? 'book' : 'lock', cx + 20, cy + 17, 18, on ? GOLD : '#7a94a8');
   text(ctx, on ? t.name : '???', cx + 36, cy + 17, t.name.length >= 12 ? 12 : 14, on ? '#fff' : '#c4d8e6', 'left', 800);
-  text(ctx, `${p.value}/${p.target}`, cx + 192, cy + 17, 11.5, '#ffe9a8', 'right', 800);
+  text(ctx, `${p.value}/${p.target}`, cx + 192, cy + 17, 11.5, PALE, 'right', 800);
   if (on) wrapText(ctx, t.note, cx + 14, cy + 40, 180, 11.5, '#e8dcc0');
   else { progressBar(ctx, cx + 14, cy + 38, 150, p.value / p.target, '#7ae8ff');
    text(ctx, { caught: 'land fish', journal: 'stamp species', spot6: 'complete one spot',
@@ -1372,7 +1375,7 @@ function panelTales(ctx, G, x, y, w) {
 }
 function panelLedger(ctx, G, x, y, w) {
  const led = G.save.ledger, total = led.reduce((a, c) => a + c.value, 0);
- text(ctx, `Day ledger: ${led.length} fish${led.length>7?' (latest 7)':''}. Settlement: +${total} coins on sell.`, x+28, y+92, 17, '#bcd8ea');
+ text(ctx, `Day ledger: ${led.length} fish${led.length>7?' (latest 7)':''}. Settlement: +${total} coins on sell.`, x+28, y+92, 17, MIST);
  if (!led.length) text(ctx, 'The crate is empty. Ring the bell and fill it.', x+28, y+150, 19, '#8aa4b8');
  led.slice(-7).forEach((c, i) => {
   const sp = SPECIES[c.sp], cy = y + 114 + i * 40;
@@ -1382,19 +1385,19 @@ function panelLedger(ctx, G, x, y, w) {
   const tagCol = RARCOL[sp.rarity];
   bp(ctx); ctx.roundRect(x + 424, cy + 6, 118, 24, 12);
   ink(ctx, tagCol); fl(ctx);
-  icon(ctx, 'star', x + 442, cy + 18, 14, '#fff3c8');
+  icon(ctx, 'star', x + 442, cy + 18, 14, CREAM);
   text(ctx, RARITY[sp.rarity].name, x + 456, cy + 19, 13.5, '#fff', 'left', 800);
   { const gr = GRADES.find(g => g.id === c.grade) || gradeOf(sp, c.kg);
    const gw = gr.id === 'TROPHY' ? 104 : 52;
    bp(ctx); ctx.roundRect(x + 548, cy + 6, gw, 24, 12);
    ink(ctx, gr.id === 'TROPHY' ? '#926014f7' : '#163a54f2'); fl(ctx);
-   if (gr.id === 'TROPHY') { pen(ctx, '#ffd94a', 1.4); st(ctx); }
-   icon(ctx, gr.icon, x + 548 + 16, cy + 18, 15, '#ffd94a');
-   text(ctx, gr.label, x + 548 + gw / 2 + 8, cy + 19, 13, '#fff3c8', 'center', 800);
+   if (gr.id === 'TROPHY') { pen(ctx, GOLD, 1.4); st(ctx); }
+   icon(ctx, gr.icon, x + 548 + 16, cy + 18, 15, GOLD);
+   text(ctx, gr.label, x + 548 + gw / 2 + 8, cy + 19, 13, CREAM, 'center', 800);
   }
   text(ctx, `${c.kg.toFixed(2)} kg`, x + 668, cy + 19, 15, '#a8c8dc');
-  icon(ctx, 'coin', x + w - 150, cy + 18, 18, '#ffd94a');
-  text(ctx, `${c.value}`, x + w - 132, cy + 19, 17, '#ffe9a8', 'left', 800);
+  icon(ctx, 'coin', x + w - 150, cy + 18, 18, GOLD);
+  text(ctx, `${c.value}`, x + w - 132, cy + 19, 17, PALE, 'left', 800);
  });
  if (led.length) {
   const mix = {}; for (const c of led) { const r=SPECIES[c.sp].rarity; mix[r]=(mix[r]||0)+c.value; }
@@ -1413,7 +1416,7 @@ function panelLedger(ctx, G, x, y, w) {
   }
   const best = led.reduce((a,c)=>c.value>a.value?c:a);
   text(ctx, `Best: ${SPECIES[best.sp].name} ${best.value}c (${Math.round(best.value/total*100)}% of crate)`,
-   x + w - 28, y + 433, 14.5, '#ffe9a8', 'right', 800);
+   x + w - 28, y + 433, 14.5, PALE, 'right', 800);
  }
  {
   const ord = G.save.orders, got = ord.reduce((a,o)=>a+o.got,0), need = ord.reduce((a,o)=>a+o.count,0);
@@ -1426,8 +1429,8 @@ function panelLedger(ctx, G, x, y, w) {
   cards.forEach(([k, v], i) => {
    const cx = x + 28 + i * 192;
    chip(ctx, cx, y + 452, 180, 56, '#0c2438eb');
-   text(ctx, k, cx + 14, y + 470, 12.5, '#ffd97a', 'left', 800);
-   text(ctx, v, cx + 14, y + 492, v.length > 24 ? 13 : 15, '#eaf6ff', 'left', 700);
+   text(ctx, k, cx + 14, y + 470, 12.5, SAND, 'left', 800);
+   text(ctx, v, cx + 14, y + 492, v.length > 24 ? 13 : 15, FROST, 'left', 700);
   });
  }
  if (led.length) button(ctx, G, x + w - 300, y + 456, 272, 48, 'sell-all', `Sell all for ${total} coins`, { icon: 'coin', fill: '#926014f2' });
@@ -1454,16 +1457,16 @@ function panelHelp(ctx, G, x, y, w) {
   ['', 'Esc pause/close · H help · Arrows aim and steer the bell'],
  ];
  lines.forEach(([k, v], i) => {
-  text(ctx, k, x + 40, y + 106 + i * 24.6, 16.5, '#ffd97a', 'left', 800);
-  text(ctx, v, x + 150, y + 106 + i * 24.6, 16.5, '#eaf6ff');
+  text(ctx, k, x + 40, y + 106 + i * 24.6, 16.5, SAND, 'left', 800);
+  text(ctx, v, x + 150, y + 106 + i * 24.6, 16.5, FROST);
  });
 }
 function titleScreen(ctx, G) {
  ink(ctx, '#040e1861'); ctx.fillRect(0, 0, W, H);
  text(ctx, 'TIDEBELL', W / 2, 128, 92, '#fff', 'center', 900);
- text(ctx, 'Ring the deep. Read the surge.', W / 2, 182, 26, '#ffe9a8', 'center', 700);
+ text(ctx, 'Ring the deep. Read the surge.', W / 2, 182, 26, PALE, 'center', 700);
  chip(ctx, W / 2 - 470, 212, 940, 50, '#081826d9');
- text(ctx, '48 species = 8 spots x 6  ·  20 gear (8+4+8)  ·  24 orders  ·  24 medals  ·  24 tales  ·  collection 96', W / 2, 238, 16.5, '#eaf6ff', 'center', 800);
+ text(ctx, '48 species = 8 spots x 6  ·  20 gear (8+4+8)  ·  24 orders  ·  24 medals  ·  24 tales  ·  collection 96', W / 2, 238, 16.5, FROST, 'center', 800);
  dailyChip(ctx, G, W / 2 - 320, 272, 640);
  button(ctx, G, W / 2 - 130, 324, 260, 58, 'play', 'Start fishing', { icon: 'bell', size: 21, fill: '#926014f5' });
  text(ctx, 'Click / Space: cast + ring + hook · Hold: reel · M mute · H help', W / 2, 410, 16, '#ffffffd9', 'center', 600);
@@ -1472,8 +1475,8 @@ function titleScreen(ctx, G) {
   ctx.font = `700 16px ${FONT}`;
   const tw = ctx.measureText(tip).width + 64;
   chip(ctx, W / 2 - tw / 2, 436, tw, 40, '#081826d9');
-  icon(ctx, 'bell', W / 2 - tw / 2 + 26, 456, 19, '#ffd94a');
-  text(ctx, tip, W / 2 + 14, 457, 16, '#ffe9a8', 'center', 700);
+  icon(ctx, 'bell', W / 2 - tw / 2 + 26, 456, 19, GOLD);
+  text(ctx, tip, W / 2 + 14, 457, 16, PALE, 'center', 700);
  }
 }
 function pauseScreen(ctx, G) {
@@ -1481,5 +1484,5 @@ function pauseScreen(ctx, G) {
  text(ctx, 'PAUSED', W / 2, 280, 54, '#fff', 'center', 900);
  button(ctx, G, W / 2 - 120, 330, 240, 52, 'resume', 'Resume', { size: 19, fill: '#926014f2' });
  button(ctx, G, W / 2 - 120, 396, 240, 52, 'mute', G.save.muted ? 'Unmute (M)' : 'Mute (M)', { size: 17 });
- text(ctx, 'Esc resumes', W / 2, 480, 15, '#bcd8ea', 'center', 600);
+ text(ctx, 'Esc resumes', W / 2, 480, 15, MIST, 'center', 600);
 }

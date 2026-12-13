@@ -4,7 +4,7 @@ export class AudioEngine {
   this.phase = 0; this.nextNote = 0; this.noteIdx = 0; this.creakOsc = null; this.creakGain = null;
  }
  ensure() {
-  if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+  if (this.ctx) { if (this.ctx.state === 'suspended' && !document.hidden) this.ctx.resume(); return; }
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
   this.ctx = new AC();
@@ -13,6 +13,8 @@ export class AudioEngine {
   this.master.connect(this.ctx.destination);
   this.startWater();
  }
+ tri(f,d,g,o={}) { this.tone(f,d,{type:'triangle',gain:g,...o}); } // soft UI/music voice
+ setHidden(h) { if (this.ctx) h ? this.ctx.suspend() : this.ctx.resume(); } // ambience sleeps with the tab
  setMuted(m) { this.muted = m; if (this.master) this.master.gain.value = m ? 0 : this.volume; }
  tone(freq, dur, { type = 'sine', gain = 0.15, slide = 0, delay = 0 } = {}) {
   const c = this.ctx;
@@ -63,22 +65,22 @@ export class AudioEngine {
  }
  cast() { this.noise(0.35, { gain: 0.06, freq: 1600, sweep: -1100 }); }
  splash(big = 1) { this.noise(0.4 * big, { gain: 0.14 * big, freq: 900, sweep: -500 }); this.tone(320, 0.18, { gain: 0.05, slide: -180 }); }
- nibble() { this.tone(880, 0.07, { type: 'triangle', gain: 0.06 }); }
- bite() { this.tone(1560, 0.22, { type: 'triangle', gain: 0.18, slide: 500 }); this.splash(0.8); }
+ nibble() { this.tri(880, 0.07, 0.06); }
+ bite() { this.tri(1560, 0.22, 0.18, { slide: 500 }); this.splash(0.8); }
  hook(perfect) {
-  this.tone(perfect ? 1320 : 880, 0.16, { type: 'triangle', gain: 0.16 });
-  if (perfect) { this.tone(1760, 0.24, { type: 'triangle', gain: 0.14, delay: 0.07 }); this.bell(1.4); }
+  this.tri(perfect ? 1320 : 880, 0.16, 0.16);
+  if (perfect) { this.tri(1760, 0.24, 0.14, { delay: 0.07 }); this.bell(1.4); }
  }
  reelClick() { this.noise(0.03, { gain: 0.045, freq: 2600, q: 3 }); }
  surgeWarn(big) { const f = big ? 392 : 520; this.tone(f, 0.14, { type: 'square', gain: 0.045 }); this.tone(f, 0.14, { type: 'square', gain: 0.045, delay: 0.18 }); if (big) this.tone(f, 0.16, { type: 'square', gain: 0.05, delay: 0.36 }); }
- feint() { this.tone(660, 0.12, { type: 'triangle', gain: 0.05, slide: -260 }); }
+ feint() { this.tri(660, 0.12, 0.05, { slide: -260 }); }
  snap() { this.noise(0.12, { gain: 0.2, freq: 3200, q: 1 }); this.tone(220, 0.4, { gain: 0.12, slide: -140 }); }
- coin() { this.tone(1568, 0.1, { type: 'triangle', gain: 0.1 }); this.tone(2093, 0.22, { type: 'triangle', gain: 0.1, delay: 0.07 }); }
+ coin() { this.tri(1568, 0.1, 0.1); this.tri(2093, 0.22, 0.1, { delay: 0.07 }); }
  fanfare(legendary) {
-  [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.34, { type: 'triangle', gain: 0.13, delay: i * 0.09 }));
-  if (legendary) { this.bell(2); [1319, 1568].forEach((f, i) => this.tone(f, 0.5, { type: 'triangle', gain: 0.12, delay: 0.4 + i * 0.12 })); }
+  [523, 659, 784, 1047].forEach((f, i) => this.tri(f, 0.34, 0.13, { delay: i * 0.09 }));
+  if (legendary) { this.bell(2); [1319, 1568].forEach((f, i) => this.tri(f, 0.5, 0.12, { delay: 0.4 + i * 0.12 })); }
  }
- ui() { this.tone(740, 0.06, { type: 'triangle', gain: 0.05 }); }
+ ui() { this.tri(740, 0.06, 0.05); }
  creak(tension, holding) {
   const c = this.ctx;
   if (!c) return;
@@ -108,7 +110,7 @@ export class AudioEngine {
   this.noteIdx++;
   const sparse = this.phase === 3 ? 0.55 : 0.8;
   if (Math.random() < sparse) {
-   this.tone(scale[step % scale.length], 0.9, { type: 'triangle', gain: 0.045 });
+   this.tri(scale[step % scale.length], 0.9, 0.045);
    if (this.noteIdx % 8 === 0) this.tone(scale[0] / 2, 1.8, { type: 'sine', gain: 0.05 });
   }
   this.nextNote = now + (this.phase === 3 ? 0.62 : 0.46);
