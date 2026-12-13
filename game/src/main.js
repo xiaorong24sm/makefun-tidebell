@@ -526,70 +526,72 @@ on('keyup', (e) => {
  if (e.code === 'Space') G.holding = !!G.ptrHold;
 });
 function stageShot(name) {
+ const ringAt = (x, y, r, max) => G.rings.push({ x, y, r, max, hit: new Set() });
  const put = (sp, x, y, dir, reveal, react = 0, scale = 1.1) =>
   G.fish.push({ sp, x, y, dir, speed: 26, scale, phase: x * 0.01, reveal, reactT: react, state: 'swim', interest: 0, nibbleT: 0, wanderT: 9, bank: 0, vx: dir * 26, vy: 0 });
- save.coins = 3240; save.totalCaught = 87; save.casts = 96; save.bestGolden = 1240;
- save.unlocked = [true, true, true, true, true, true, true, false];
- for (let i = 0; i < 36; i++) save.journal[i] = { count: 1 + (i % 4), bestKg: +(SPECIES[i].kg[1] * 0.8).toFixed(2), trophy: i % 4 === 0 };
- Object.assign(save.stats, { legendary: 2, trophy: 11, shy: 12, bold: 16, rare: 16, night: 24,
-  strong: 11, orders: 12, sold: 5200, perfect: 11, feint: 1, combo: 8, goldenFish: 10, daily: 5, phases: [0, 1, 2, 3] });
- save.owned.push('rod2', 'rod5', 'bel2', 'bai2', 'bai5', 'bai3', 'rod3');
+ // One staged save for all shots: journal/stats/ledger/gear agree (42 known).
+ save.coins = 3240; save.bestGolden = 1240;
+ save.unlocked = [...Array(7).fill(true), false];
+ const st = save.stats; let caught = 0, crowns = 0;
+ for (let i = 0; i < 42; i++) { const sp = SPECIES[i], p = i === 17 ? 0.911 : 0.55 + ((i * 37) % 40) / 100;
+  const count = sp.rarity === 'common' ? 3 + i % 3 : sp.rarity === 'fine' ? 2 + i % 2 : sp.rarity === 'rare' ? 1 + i % 2 : 1;
+  save.journal[i] = { count, bestKg: i === 17 ? 7.6 : +(sp.kg[0] + p * (sp.kg[1] - sp.kg[0])).toFixed(2), trophy: p >= 0.88 };
+  caught += count; crowns += p >= 0.88;
+  if (sp.rarity === 'legendary' || sp.rarity === 'rare') st[sp.rarity] += count;
+  if (sp.behavior === 'shy' || sp.behavior === 'bold') st[sp.behavior] += count; }
+ save.totalCaught = caught; save.casts = caught + 11;
+ Object.assign(st, { trophy: crowns + 2, night: 24, strong: 11, orders: 12, sold: 5200,
+  perfect: 11, feint: 1, combo: 8, goldenFish: 10, daily: 5, phases: [0, 1, 2, 3] });
+ save.ledger = [[12,0.72],[15,1.84],[13,0.41],[16,1.26],[17,7.6],[14,0.12]]
+  .map(([sp,kg]) => ({ sp, kg, value: catchValue(SPECIES[sp],kg), grade: gradeOf(SPECIES[sp],kg).id }));
+ save.owned.push('rod2', 'rod5', 'bel2', 'bai2', 'bai5', 'bai3', 'rod3', 'rod8', 'bai8');
+ save.equipped.rod = 'rod8'; save.equipped.bait = 'bai8';
  ensureOrders();
  if (name === 'cover') {
   save.spot = 1; save.phase = 2; G.mode = 'duel';
   put(6, 520, 330, 1, 1, 2); put(7, 1046, 560, -1, 0.9, 2); put(8, 430, 470, 1, 0.85, 2);
   put(9, 1030, 292, -1, 0.25); put(6, 700, 610, 1, 0.15);
-  const f = { sp: 11, x: 880, y: 430, dir: -1, speed: 0, scale: 1.55, phase: 1, reveal: 1, reactT: 0, state: 'hooked', interest: 0, nibbleT: 0, wanderT: 9, bank: 0, vx: 0, vy: 0 };
-  G.fish.push(f); G.hookedFish = f; G.hooked = { x: 880, y: 430 };
-  save.owned.push('rod8', 'bai8'); save.equipped.rod = 'rod8'; save.equipped.bait = 'bai8';
+  put(11, 880, 430, -1, 1, 0, 1.55);
+  const f = G.fish[G.fish.length - 1]; f.state = 'hooked'; f.speed = 0; f.vx = 0; G.hookedFish = f; G.hooked = { x: 880, y: 430 };
   G.duel = newDuel(SPECIES[11], 1.7, 0.68, 33, 'bane'); G.duel.tension = 76; G.duel.state = 'surge'; G.duel.big = true; G.duel.surgeFor = 1.4; G.holding = true;
   G.ripples.push({ x: 880, t: 0.25, big: 1.5 }, { x: 880, t: 0.6, big: 1 });
   for (let i = 0; i < 22; i++) G.particles.push({ x: 880 - i * 9, y: 416 - (i % 5) * 9, vx: -240, vy: -80, r: 2.4, life: 0.9, color: '#dff4ff', grav: 300 });
-  G.rings.push({ x: 640, y: 450, r: 168, max: 300, hit: new Set() });
+  ringAt(640, 450, 168, 300);
   G.combo = 3; save.orders = [{ sp: 11, count: 2, bonus: 340, got: 1 }, { sp: 9, count: 2, bonus: 140, got: 1 }, { sp: 6, count: 3, bonus: 70, got: 2 }];
  } else if (name === 'ring') {
   save.spot = 6; save.phase = 2; G.mode = 'lure';
   G.lure = { x: 760, y: 430 }; G.mouse = { x: 760, y: 430 }; G.ringCooldown = 0.8;
   put(41, 980, 470, -1, 1, 2, 1.35); put(36, 560, 330, 1, 1, 2, 1.3); put(39, 600, 540, 1, 1, 2, 1.2);
   put(37, 1010, 320, 1, 0.9, 2, 1.35); put(40, 1080, 600, -1, 0.3); put(38, 430, 600, 1, 0.12);
-  save.owned.push('rod5', 'bai5'); save.equipped.rod = 'rod5'; save.equipped.bait = 'bai5';
-  G.rings.push({ x: 760, y: 430, r: 215, max: 320, hit: new Set() });
+  ringAt(760, 430, 215, 320);
   G.ripples.push({ x: 760, t: 0.3, big: 1.5 }, { x: 760, t: 0.65, big: 1 });
   for (let i = 0; i < 18; i++) { const u = i / 18; G.particles.push({ x: 278 + (760 - 278) * u, y: 150 + (SURFACE - 150) * u - Math.sin(u * Math.PI) * 110 + 10, vx: -20, vy: 10, r: 2.6, life: 0.95, color: '#ffe9a8', grav: 0 }); }
- } else if (name === 'journal') {
-  save.spot = 2; save.phase = 1; G.mode = 'aim'; G.panel = 'journal'; spawnFish();
- } else if (name === 'tales') {
-  save.spot = 2; save.phase = 1; G.mode = 'aim'; G.panel = 'tales'; spawnFish();
- } else if (name === 'catch') {
-  save.spot = 2; save.phase = 1; G.mode = 'aim'; G.panel = 'ledger';
-  save.ledger = [
-   { sp: 12, kg: 0.72, value: 20, grade: 'L' }, { sp: 15, kg: 1.84, value: 66, grade: 'L' }, { sp: 13, kg: 0.41, value: 17, grade: 'M' },
-   { sp: 16, kg: 1.26, value: 104, grade: 'S' }, { sp: 17, kg: 7.60, value: 1290, grade: 'TROPHY' }, { sp: 14, kg: 0.12, value: 17, grade: 'M' },
-  ];
-  G.toast = { text: 'TROPHY! Verdant Saint - 7.60 kg - NEW journal stamp!', t: 99 };
-  spawnFish();
+ } else if (name === 'journal' || name === 'tales' || name === 'catch') {
+  save.spot = 2; save.phase = 1; G.mode = 'aim';
+  G.panel = name === 'catch' ? 'ledger' : name; spawnFish();
+  if (name === 'catch') G.toast = { text: 'TROPHY! Verdant Saint - 7.60 kg - journal best!', t: 99 };
  } else if (name === 'night') {
   save.spot = 5; save.phase = 3; G.mode = 'lure';
-  save.unlocked = [true, true, true, true, true, true, true, true];
+  save.unlocked = Array(8).fill(true);
   G.lure = { x: 700, y: 500 }; G.mouse = { x: 700, y: 500 }; G.ringCooldown = 0.8;
   put(35, 940, 540, -1, 1, 2, 1.5); put(30, 520, 590, 1, 1, 2, 1.25); put(32, 480, 360, 1, 0.9, 2, 1.2);
   put(33, 1065, 350, -1, 0.35); put(31, 1040, 610, -1, 0.2);
-  G.rings.push({ x: 700, y: 500, r: 240, max: 340, hit: new Set() });
+  ringAt(700, 500, 240, 340);
  } else if (name === 'leap') {
   save.spot = 1; save.phase = 2; G.mode = 'caught'; G.landT = 0.55;
   G.leap = { x: 760, y: 430, sp: 11, scale: 1.4 };
-  G.lastCatch = { sp: 11, kg: 7.2, value: 980, isNew: true, perfect: true, grade: 'TROPHY' };
+  G.lastCatch = { sp: 11, kg: 7.2, value: catchValue(SPECIES[11], 7.2), isNew: false, perfect: true, grade: gradeOf(SPECIES[11], 7.2).id };
   put(6, 520, 330, 1, 1, 2); put(9, 1030, 470, -1, 0.9, 2);
   G.ripples.push({ x: 760, t: 0.3, big: 1.5 });
  } else if (name === 'moon') {
   save.spot = 7; save.phase = 3; G.mode = 'lure';
-  save.unlocked = [true, true, true, true, true, true, true, true];
+  save.unlocked = Array(8).fill(true);
   G.lure = { x: 720, y: 460 }; G.mouse = { x: 720, y: 460 }; G.ringCooldown = 0.8;
   put(47, 960, 470, -1, 1, 2, 1.4); put(43, 540, 330, 1, 1, 2, 1.25); put(45, 580, 540, 1, 1, 2, 1.2);
   put(42, 1020, 320, 1, 0.9, 2, 1.3); put(46, 1075, 610, -1, 0.3); put(44, 430, 460, 1, 0.12);
-  G.rings.push({ x: 720, y: 460, r: 225, max: 330, hit: new Set() });
+  ringAt(720, 460, 225, 330);
  }
- save.stats.visited = save.unlocked.map((u, i) => u ? i : -1).filter(i => i >= 0);
+ save.stats.visited = save.unlocked.flatMap((u, i) => u ? [i] : []);
  G.daily = pinDaily(save,localDateStr());
  awardMedals(save); awardTales(save);
 }
