@@ -1,7 +1,8 @@
 // TIDEBELL — ring the deep, read the surge.
 // State machine + input + update loop. Drawing lives in render.js, rules in sim.js.
 import { SPOTS, SPECIES, PHASES, GEAR } from './data.js';
-import { makeRng, rollWeight, catchValue, pickSpecies, newDuel, stepDuel, orderAt } from './sim.js';
+import { makeRng, rollWeight, catchValue, pickSpecies, newDuel, stepDuel, orderAt,
+  buyGear, equipGear, sellLedger, unlockSpot, canOpenPanel, goldenExpired, nextFocus } from './sim.js';
 import { loadSave, storeSave, freshSave } from './save.js';
 import { AudioEngine } from './audio.js';
 import { render, W, H, SURFACE } from './render.js';
@@ -25,6 +26,7 @@ const G = {
   hooked: { x: 820, y: 420 }, hookedFish: null, duel: null, biteT: 0, bitePerfect: false,
   lastCatch: null, combo: 1, golden: null, toast: null, flash: null,
   holding: false, keys: {}, reelClickT: 0, prevDuelState: 'calm', shot: !!SHOT,
+  focusIdx: -1, focusAction: null, focusVisible: false, inputLockT: 0,
 };
 audio.muted = G.save.muted; audio.volume = G.save.volume; audio.phase = G.save.phase;
 
@@ -43,7 +45,7 @@ function spawnFish() {
     const spIdx = pickSpecies(G.save.spot, G.save.phase, bait, rng);
     const sp = SPECIES[spIdx];
     G.fish.push({
-      sp: spIdx, x: rng.range(380, 1210), y: DEPTH_Y[sp.depth] + rng.range(-52, 52),
+      sp: spIdx, x: rng.range(380, 1100), y: DEPTH_Y[sp.depth] + rng.range(-52, 52),
       dir: rng() < 0.5 ? -1 : 1, speed: rng.range(14, 34) * (sp.behavior === 'lazy' ? 0.55 : 1),
       scale: rng.range(0.85, 1.2), phase: rng.range(0, 6.28), reveal: 0, reactT: 0,
       state: 'swim', interest: 0, nibbleT: 0, wanderT: rng.range(2, 6),
@@ -101,7 +103,8 @@ function ring() {
 function startBite(f) {
   G.mode = 'bite'; G.biteT = 0; G.hookedFish = f; f.state = 'hooked';
   G.hooked.x = f.x; G.hooked.y = f.y;
-  audio.bite(); splash(f.x, SURFACE, 16); G.flash = { a: 0.16, color: '#fff3c8' };
+  audio.bite(); splash(f.x, SURFACE, 30); splash(f.x, f.y, 18, '#ffe9a8', 90);
+  bubbles(f.x, f.y, 14); G.flash = { a: 0.20, color: '#fff3c8' };
   say(`Bite! A ${SPECIES[f.sp].name}. Press Space to hook.`);
 }
 
@@ -139,22 +142,37 @@ function endDuel(result) {
     ensureOrders();
     G.lastCatch = { sp: f.sp, kg, value, isNew, perfect: G.bitePerfect };
     G.mode = 'caught';
-    audio.fanfare(sp.rarity === 'legendary'); splash(210, SURFACE, 26, '#ffe9a8');
+    audio.fanfare(sp.rarity === 'legendary');
+    // landing arc: droplets stream from the fish to the crate, then a thump splash
+    for (let i = 0; i < 26; i++) {
+      const u = i / 26;
+      G.particles.push({
+        x: G.hooked.x + (76 - G.hooked.x) * u * 0.35, y: G.hooked.y - Math.sin(u * Math.PI) * 130,
+        vx: (76 - G.hooked.x) * 1.15, vy: -240 + u * 160, r: rng.range(1.8, 4),
+        life: rng.range(0.7, 1.2), color: '#ffe9a8', grav: 640,
+      });
+    }
+    splash(76, SURFACE - 34, 22, '#ffe9a8', 80); splash(210, SURFACE, 18);
     say(`Caught a ${sp.name}, ${kg.toFixed(2)} kilograms, worth ${value} coins.`);
   } else {
     const msgs = { snapped: 'The line snapped! Release through surges.', slipped: 'Slack line - the hook slipped free.', escaped: 'It ran to deep water and shook the bell.' };
     toast(msgs[result] || 'It got away.');
-    if (result === 'snapped') audio.snap();
+    if (result === 'snapped') {
+      audio.snap(); G.flash = { a: 0.22, color: '#ffb0a0' };
+      splash(G.hooked.x, G.hooked.y, 26, '#ffd9d0', 170);   // snap spray at the break
+      splash(G.hooked.x, SURFACE, 18);
+    }
     G.combo = 1; G.mode = 'aim';
     say(msgs[result]);
   }
-  G.hookedFish = null; G.duel = null;
+  G.hookedFish = null; G.duel = null; G.holding = false; G.inputLockT = 0.28;
   spawnFish(); persist();
+  if (goldenExpired(G.golden, G.mode)) endGolden();  // deferred expiry settles now
 }
 
 function primaryAction() {
   audio.ensure();
-  if (G.panel || G.paused) return;
+  if (G.panel || G.paused || G.inputLockT > 0) return;
   if (G.mode === 'title') { G.mode = 'aim'; spawnFish(); return; }
   if (G.mode === 'aim') cast();
   else if (G.mode === 'lure') ring();
@@ -163,43 +181,44 @@ function primaryAction() {
 }
 
 function setSpot(i) {
-  if (G.mode === 'duel' || G.mode === 'bite') { toast('Land this fish first!'); return; }
-  if (!G.save.unlocked[i]) {
-    const cost = SPOTS[i].unlock;
-    if (G.save.coins >= cost) {
-      G.save.coins -= cost; G.save.unlocked[i] = true;
-      toast(`${SPOTS[i].name} unlocked!`); audio.coin();
-    } else { toast(`${SPOTS[i].name} needs ${cost} coins. Sell your catch and finish orders.`); return; }
-  }
-  G.save.spot = i; G.mode = 'aim'; G.panel = null;
+  if (!canOpenPanel(G.mode)) { toast('Land this fish first!'); return; }
+  const r = unlockSpot(G.save, i);
+  if (!r.ok) { toast(`${SPOTS[i].name} needs ${SPOTS[i].unlock} coins. Sell your catch and finish orders.`); return; }
+  if (r.reason === 'unlocked') { toast(`${SPOTS[i].name} unlocked!`); audio.coin(); }
+  G.save.spot = i; G.mode = 'aim'; G.panel = null; G.holding = false; G.inputLockT = 0.2;
   spawnFish(); persist();
   say(`Now fishing ${SPOTS[i].name}, ${PHASES[G.save.phase].name}.`);
 }
 
 function doButton(action) {
   audio.ensure(); audio.ui();
+  // Menus never freeze a bite/duel: no panel, spot or Golden toggle mid-fight.
+  const menuAction = /^(spot:|shop$|journal$|orders$|ledger$|golden$)/.test(action);
+  if (menuAction && !canOpenPanel(G.mode)) { toast('Land this fish first!'); return; }
   if (action.startsWith('spot:')) return setSpot(+action.slice(5));
   if (action.startsWith('tab:')) { G.panel = action.slice(4); return; }
   if (action.startsWith('buy:') || action.startsWith('equip:')) {
-    const g = GEAR.find(x => x.id === action.slice(action.indexOf(':') + 1));
-    if (action.startsWith('buy:')) {
-      if (G.save.coins < g.price) { toast(`Need ${g.price} coins for the ${g.name}.`); return; }
-      G.save.coins -= g.price; G.save.owned.push(g.id); audio.coin();
-      toast(`${g.name} bought and equipped.`);
-    }
-    G.save.equipped[g.kind] = g.id; persist(); return;
+    const id = action.slice(action.indexOf(':') + 1);
+    const r = action.startsWith('buy:') ? buyGear(G.save, id) : equipGear(G.save, id);
+    if (!r.ok && r.reason === 'coins') toast(`Need ${r.gear.price} coins for the ${r.gear.name}.`);
+    else if (!r.ok) toast('That gear is not yours yet.');
+    else if (r.reason === 'bought') { audio.coin(); toast(`${r.gear.name} bought and equipped.`); }
+    else toast(`${r.gear.name} equipped.`);
+    persist(); return;
   }
   switch (action) {
     case 'play': G.mode = 'aim'; spawnFish(); break;
-    case 'continue': G.mode = 'aim'; break;
-    case 'shop': case 'journal': case 'orders': case 'ledger': G.panel = action; break;
-    case 'close-panel': G.panel = null; break;
-    case 'resume': G.paused = false; break;
+    case 'continue': G.mode = 'aim'; G.inputLockT = 0.28; break;
+    case 'shop': case 'journal': case 'orders': case 'ledger':
+      G.panel = action; G.holding = false; break;
+    case 'close-panel': G.panel = null; G.inputLockT = 0.22; break;
+    case 'resume': G.paused = false; G.holding = !!G.keys.Space; break;
     case 'mute': toggleMute(); break;
     case 'sell-all': {
-      const total = G.save.ledger.reduce((a, c) => a + c.value, 0);
-      G.save.coins += total; G.save.ledger = []; audio.coin();
-      toast(`Sold the crate for ${total} coins.`); persist(); break;
+      const r = sellLedger(G.save);
+      if (r.ok) { audio.coin(); toast(`Sold the crate for ${r.total} coins.`); }
+      else toast('The crate is already empty.');
+      persist(); break;
     }
     case 'golden':
       if (G.golden) endGolden();
@@ -209,6 +228,7 @@ function doButton(action) {
 }
 
 function endGolden() {
+  if (!G.golden) return;
   const bonus = Math.floor(G.golden.score / 8);
   G.save.coins += bonus;
   G.save.bestGolden = Math.max(G.save.bestGolden, G.golden.score);
@@ -239,7 +259,7 @@ function updateFish(dt) {
       f.dir = dx >= 0 ? 1 : -1;
       if (dist < 52) {
         f.nibbleT += dt;
-        if (f.nibbleT > 0.45 && Math.random() < dt * 0.5 * bait) audio.nibble();
+        if (f.nibbleT > 0.45 && rng() < dt * 0.5 * bait) audio.nibble();
         if (f.nibbleT > rng.range(0.7, 1.6) / bait) { startBite(f); return; }
       } else f.nibbleT = Math.max(0, f.nibbleT - dt);
       if (f.interest <= 0 && dist > 190) f.state = 'swim';
@@ -255,7 +275,7 @@ function updateFish(dt) {
       f.y += (DEPTH_Y[sp.depth] + Math.sin(G.time * 0.6 + f.phase) * 26 - f.y) * dt * 0.5;
     }
     if (f.x < 345) { f.x = 345; f.dir = 1; }
-    if (f.x > 1235) { f.x = 1235; f.dir = -1; }
+    if (f.x > 1115) { f.x = 1115; f.dir = -1; }
     f.y = clamp(f.y, SURFACE + 42, 636);
   }
 }
@@ -288,9 +308,10 @@ function update(dt) {
     p.x += p.vx * dt; p.y += p.vy * dt; p.vy += (p.grav || 0) * dt; p.life -= dt * 0.9;
   }
   G.particles = G.particles.filter(p => p.life > 0 && p.y < H + 10);
+  G.inputLockT = Math.max(0, G.inputLockT - dt);
   if (G.shot || G.paused || G.panel) return;
   audio.musicTick(performance.now() / 1000);
-  if (G.golden) { G.golden.t -= dt; if (G.golden.t <= 0) endGolden(); }
+  if (G.golden) { G.golden.t -= dt; if (goldenExpired(G.golden, G.mode)) endGolden(); }
   G.ringCooldown = Math.max(0, G.ringCooldown - dt);
   updateRings(dt);
   updateFish(dt);
@@ -298,7 +319,7 @@ function update(dt) {
   if (G.mode === 'aim') {
     const ax = (G.keys.ArrowRight ? 420 : 0) - (G.keys.ArrowLeft ? 420 : 0);
     const ay = (G.keys.ArrowDown ? 300 : 0) - (G.keys.ArrowUp ? 300 : 0);
-    G.aimPoint.x = clamp(G.aimPoint.x + ax * dt, 380, 1210);
+    G.aimPoint.x = clamp(G.aimPoint.x + ax * dt, 380, 1110);
     G.aimPoint.y = clamp(G.aimPoint.y + ay * dt, 248, 622);
   } else if (G.mode === 'cast') {
     const c = G.castAnim; c.t += dt / 0.72;
@@ -314,8 +335,8 @@ function update(dt) {
       const dx = G.mouse.x - G.lure.x, dy = G.mouse.y - G.lure.y, d = Math.hypot(dx, dy);
       if (d > 4) { const step = Math.min(d, 330 * dt); G.lure.x += dx / d * step; G.lure.y += dy / d * step; }
     }
-    G.lure.x = clamp(G.lure.x, 330, 1230); G.lure.y = clamp(G.lure.y, SURFACE + 26, 630);
-    if (Math.random() < dt * 2.2) bubbles(G.lure.x, G.lure.y, 1);
+    G.lure.x = clamp(G.lure.x, 330, 1120); G.lure.y = clamp(G.lure.y, SURFACE + 26, 630);
+    if (rng() < dt * 2.2) bubbles(G.lure.x, G.lure.y, 1);
   } else if (G.mode === 'bite') {
     G.biteT += dt;
     G.hooked.x = G.hookedFish.x + Math.sin(G.time * 22) * 5;
@@ -330,12 +351,12 @@ function update(dt) {
     if (d.state === 'warn' && G.prevDuelState === 'calm') audio.surgeWarn();
     G.prevDuelState = d.state;
     const f = G.hookedFish;
-    G.hooked.x = 336 + clamp(d.dist, 0, 1.2) * 800;
+    G.hooked.x = 324 + clamp(d.dist, 0, 1.2) * 690;
     G.hooked.y = clamp(f.y + Math.sin(G.time * (d.state === 'surge' ? 9 : 3.4)) * (d.state === 'surge' ? 26 : 10), SURFACE + 36, 632);
     if (G.holding) {
       G.reelClickT -= dt;
       if (G.reelClickT <= 0) { audio.reelClick(); G.reelClickT = 0.09; }
-      if (Math.random() < dt * 6) bubbles(G.hooked.x, G.hooked.y, 2);
+      if (rng() < dt * 6) bubbles(G.hooked.x, G.hooked.y, 2);
     }
     audio.creak(d.tension, G.holding);
     if (d.result) endDuel(d.result);
@@ -349,10 +370,10 @@ function toGame(e) {
 }
 canvas.addEventListener('pointermove', (e) => {
   const p = toGame(e); G.mouse = p;
-  if (G.mode === 'aim') G.aimPoint = { x: clamp(p.x, 380, 1210), y: clamp(p.y, 248, 622) };
+  if (G.mode === 'aim') G.aimPoint = { x: clamp(p.x, 380, 1110), y: clamp(p.y, 248, 622) };
 });
 canvas.addEventListener('pointerdown', (e) => {
-  const p = toGame(e); G.mouse = p;
+  const p = toGame(e); G.mouse = p; G.focusVisible = false;
   const btn = [...G.buttons].reverse().find(b => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
   if (btn) { doButton(btn.action); return; }
   G.holding = true;
@@ -362,15 +383,31 @@ window.addEventListener('pointerup', () => { G.holding = false; });
 window.addEventListener('keydown', (e) => {
   if (e.repeat) { G.keys[e.code] = true; return; }
   G.keys[e.code] = true;
-  if (e.code === 'Space') { e.preventDefault(); G.holding = true; if (G.mode !== 'duel') primaryAction(); }
+  if (e.code === 'Tab') {  // keyboard-only loop: Tab cycles every button, Enter fires it
+    e.preventDefault();
+    G.focusIdx = nextFocus(G.focusIdx, G.buttons.length, e.shiftKey ? -1 : 1);
+    G.focusAction = G.buttons[G.focusIdx] ? G.buttons[G.focusIdx].action : null;
+    G.focusVisible = true;
+    if (G.buttons[G.focusIdx]) say(`Button: ${G.focusAction}`);
+  }
+  else if (e.code === 'Space') { e.preventDefault(); G.holding = true; G.focusVisible = false; if (G.mode !== 'duel') primaryAction(); }
   else if (e.code === 'Escape') {
-    if (G.panel) G.panel = null;
-    else G.paused = !G.paused;
+    if (G.panel) { G.panel = null; G.inputLockT = 0.22; }
+    else { G.paused = !G.paused; if (G.paused) G.holding = false; else G.holding = !!G.keys.Space; }
   }
   else if (e.code === 'KeyM') toggleMute();
-  else if (e.code === 'KeyH') G.panel = G.panel === 'help' ? null : 'help';
+  else if (e.code === 'KeyH') {
+    if (G.panel === 'help') G.panel = null;
+    else if (canOpenPanel(G.mode)) { G.panel = 'help'; G.holding = false; }
+    else toast('Land this fish first!');
+  }
   else if (/^Digit[1-6]$/.test(e.code)) setSpot(+e.code.slice(5) - 1);
-  else if (e.code === 'Enter' && G.mode === 'caught') G.mode = 'aim';
+  else if (e.code === 'Enter') {
+    const btn = G.buttons.find(b => b.action === G.focusAction);
+    if (btn && G.focusVisible) doButton(btn.action);
+    else if (G.mode === 'caught') { G.mode = 'aim'; G.inputLockT = 0.28; }
+    else if (G.mode === 'title') primaryAction();
+  }
 });
 window.addEventListener('keyup', (e) => {
   G.keys[e.code] = false;
@@ -387,8 +424,8 @@ function stageShot(name) {
   ensureOrders();
   if (name === 'cover') {
     G.save.spot = 1; G.save.phase = 2; G.mode = 'duel';
-    put(6, 520, 330, 1, 1, 2); put(7, 1080, 560, -1, 0.9, 2); put(8, 430, 470, 1, 0.85, 2);
-    put(9, 1010, 300, -1, 0.25); put(6, 700, 610, 1, 0.15);
+    put(6, 520, 330, 1, 1, 2); put(7, 1046, 560, -1, 0.9, 2); put(8, 430, 470, 1, 0.85, 2);
+    put(9, 1030, 292, -1, 0.25); put(6, 700, 610, 1, 0.15);
     const f = { sp: 11, x: 880, y: 430, dir: -1, speed: 0, scale: 1.55, phase: 1, reveal: 1, reactT: 0, state: 'hooked', interest: 0, nibbleT: 0, wanderT: 9 };
     G.fish.push(f); G.hookedFish = f; G.hooked = { x: 880, y: 430 };
     G.duel = newDuel(SPECIES[11], 1.25, 0.68); G.duel.tension = 64; G.duel.state = 'warn';
@@ -397,8 +434,8 @@ function stageShot(name) {
   } else if (name === 'ring') {
     G.save.spot = 0; G.save.phase = 0; G.mode = 'lure';
     G.lure = { x: 760, y: 430 }; G.mouse = { x: 760, y: 430 }; G.ringCooldown = 0.8;
-    put(0, 560, 330, 1, 1, 2, 1.25); put(1, 1010, 320, 1, 1, 2, 1.3); put(3, 600, 540, 1, 1, 2, 1.2);
-    put(2, 1020, 560, -1, 0.9, 2, 1.2); put(4, 1120, 460, -1, 0.3); put(0, 420, 450, 1, 0.12);
+    put(0, 560, 330, 1, 1, 2, 1.25); put(1, 990, 320, 1, 1, 2, 1.3); put(3, 600, 540, 1, 1, 2, 1.2);
+    put(2, 1000, 560, -1, 0.9, 2, 1.2); put(4, 1075, 460, -1, 0.3); put(0, 420, 450, 1, 0.12);
     G.rings.push({ x: 760, y: 430, r: 215, max: 320, hit: new Set() });
   } else if (name === 'catch') {
     G.save.spot = 2; G.save.phase = 1; G.mode = 'aim'; G.panel = 'ledger';
@@ -413,8 +450,8 @@ function stageShot(name) {
     G.save.unlocked = [true, true, true, true, true, true];
     for (let i = 0; i < 29; i++) G.save.journal[i] = { count: 1, bestKg: 2 };
     G.lure = { x: 700, y: 500 }; G.mouse = { x: 700, y: 500 }; G.ringCooldown = 0.8;
-    put(35, 950, 540, -1, 1, 2, 1.5); put(30, 520, 590, 1, 1, 2, 1.25); put(32, 480, 360, 1, 0.9, 2, 1.2);
-    put(33, 1120, 350, -1, 0.35); put(31, 1080, 610, -1, 0.2);
+    put(35, 940, 540, -1, 1, 2, 1.5); put(30, 520, 590, 1, 1, 2, 1.25); put(32, 480, 360, 1, 0.9, 2, 1.2);
+    put(33, 1065, 350, -1, 0.35); put(31, 1040, 610, -1, 0.2);
     G.rings.push({ x: 700, y: 500, r: 240, max: 340, hit: new Set() });
   }
 }

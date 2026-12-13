@@ -103,6 +103,20 @@ export const ORDERS = [
   { sp: 22, count: 1, bonus: 260 }, { sp: 28, count: 1, bonus: 300 }, { sp: 34, count: 1, bonus: 340 },
 ];
 
+// Silhouette form per species name: the renderer draws a distinct body plan for
+// each, so a ray reads as a ray and a dragonfish carries whiskers and a crest.
+export const FORM = {
+  'Festival Dragonfish': 'dragon', 'Golden Reed King': 'dragon',
+  'Starfall Ray': 'ray', 'Dock Bream': 'ray',
+  'Lantern Angler': 'angler', 'Crypt Catfish': 'catfish',
+  'Kelp Eel': 'eel', 'Void Eel': 'eel', 'Comet Oarfish': 'eel',
+  'Harbor Pike': 'pike', 'Ice Pike': 'pike', 'Gloom Shark': 'shark',
+  'Relic Sturgeon': 'sturgeon', 'The Midnight Bell': 'bell',
+  'Old Bellkeeper': 'bell', 'Bell Goby': 'bell',
+  'Verdant Saint': 'saint', 'Winter Crown': 'crown',
+};
+export const formOf = (sp) => FORM[sp.name] || sp.shape;
+
 export const BEHAVIOR = {
   curious: { icon: 'heart', label: 'Curious: turns to the bell' },
   shy:     { icon: 'eye',   label: 'Shy: darts from the ring' },

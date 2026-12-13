@@ -1,6 +1,6 @@
 // Pure game logic: seeded RNG, catch pricing, the tension duel, order rotation.
 // No DOM here, so the test suite can drive the exact code the game runs.
-import { SPECIES, RARITY, ORDERS } from './data.js';
+import { SPECIES, RARITY, ORDERS, GEAR, SPOTS } from './data.js';
 
 export function makeRng(seed) {
   let s = (seed >>> 0) || 1;
@@ -79,3 +79,46 @@ export function stepDuel(d, holding, dt, rng) {
 
 // Orders rotate deterministically: three active, completing one deals the next.
 export function orderAt(n) { return ORDERS[((n % ORDERS.length) + ORDERS.length) % ORDERS.length]; }
+
+// ---- economy + input guards (pure, so double-clicks are testable) -----------
+// Buy once: a second buy of owned gear equips it and never charges again.
+export function buyGear(save, gearId) {
+  const g = GEAR.find(x => x.id === gearId);
+  if (!g) return { ok: false, reason: 'unknown' };
+  if (save.owned.includes(g.id)) { save.equipped[g.kind] = g.id; return { ok: true, reason: 'equipped', gear: g }; }
+  if (save.coins < g.price) return { ok: false, reason: 'coins', gear: g };
+  save.coins -= g.price; save.owned.push(g.id); save.equipped[g.kind] = g.id;
+  return { ok: true, reason: 'bought', gear: g };
+}
+export function equipGear(save, gearId) {
+  const g = GEAR.find(x => x.id === gearId);
+  if (!g || !save.owned.includes(g.id)) return { ok: false, reason: 'unowned' };
+  save.equipped[g.kind] = g.id; return { ok: true, reason: 'equipped', gear: g };
+}
+// Sell once: an empty crate pays 0 and reports 'empty', never double-pays.
+export function sellLedger(save) {
+  const total = save.ledger.reduce((a, c) => a + c.value, 0);
+  if (!save.ledger.length || total <= 0) { save.ledger = []; return { ok: false, reason: 'empty', total: 0 }; }
+  save.coins += total; save.ledger = [];
+  return { ok: true, reason: 'sold', total };
+}
+export function unlockSpot(save, i) {
+  const spot = SPOTS[i];
+  if (!spot) return { ok: false, reason: 'unknown' };
+  if (save.unlocked[i]) return { ok: true, reason: 'open', spot };
+  if (save.coins < spot.unlock) return { ok: false, reason: 'coins', spot };
+  save.coins -= spot.unlock; save.unlocked[i] = true;
+  return { ok: true, reason: 'unlocked', spot };
+}
+// Panels and menus must never freeze a bite or a duel mid-surge.
+export const canOpenPanel = (mode) => mode !== 'duel' && mode !== 'bite';
+// Golden Hour expiry defers until the current duel resolves, so the fish on
+// the line still scores instead of the timer stealing it mid-fight.
+export const goldenExpired = (golden, mode) =>
+  !!golden && golden.t <= 0 && mode !== 'duel' && mode !== 'bite' && mode !== 'caught';
+// Keyboard focus ring over the on-screen buttons (Tab / Shift+Tab, Enter fires).
+export function nextFocus(idx, len, dir) {
+  if (!len) return -1;
+  if (idx < 0 || idx >= len) return dir > 0 ? 0 : len - 1;
+  return (idx + dir + len) % len;
+}
