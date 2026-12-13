@@ -1,0 +1,73 @@
+# TIDEBELL — Ring the Deep, Read the Surge
+
+[![make.fun bounty](https://make.fun/badge/best-fishing-game-20261213-1200.svg)](https://make.fun/bounty/best-fishing-game-20261213-1200)
+[![rank](https://make.fun/badge/best-fishing-game-20261213-1200/xiaorong24sm/makefun-tidebell/rank.svg)](https://make.fun/bounty/best-fishing-game-20261213-1200)
+[![reward](https://make.fun/badge/best-fishing-game-20261213-1200/xiaorong24sm/makefun-tidebell/reward.svg)](https://make.fun/bounty/best-fishing-game-20261213-1200)
+
+Your lure is a small brass bell. Cast it into dark water, then **ring it**: a sonar
+ring rolls outward, fish fade from shadow into species, and every species answers
+the bell differently — curious fish turn toward it (heart), shy fish dart away
+(eye), bold predators charge it (bolt), lazy fish only stir for a close ring
+(moon). Steer the bell, read the water, hook the bite, then win the tension duel:
+hold to reel, release through the telegraphed surge, keep the needle in the green.
+
+## The honest equation
+
+**36 species = 6 spots x 6 species** (one legendary per spot) · **4 day phases**
+(Dawn / Noon / Dusk / Night, species keep their own hours) · **12 gear items**
+(4 rods + 4 bells + 4 baits) · **18 rotating harbor orders** · a 90-second
+**Golden Hour** scored mode with combo multiplier. Every number is real,
+playable content defined in `game/src/data.js`.
+
+Spots: Reed Shallows, Lantern Pier, Kelp Cathedral, Sunken Chapel, Ice Shelf,
+Midnight Trench — each with its own palette, scenery, depth bands, and species.
+Sell the day's crate from the ledger, finish orders for bonus coins, buy gear
+that genuinely changes cast reach, ring radius, attraction, and reel strength,
+and stamp all 36 silhouettes into the journal. Progress saves locally.
+
+## How to play
+
+1. **Aim and cast** — mouse aims, Click / Space casts the bell.
+2. **Steer and ring** — the bell swims toward your pointer (or arrow keys).
+   Click / Space rings it: revealed fish show name and reaction icon, then fade.
+3. **Hook** — on **BITE!**, press Space / Click fast. Under 0.35s is a
+   PERFECT hook and raises your combo.
+4. **Reel** — HOLD Space / mouse to reel. Tension zones are labeled
+   SLACK / GREEN / HOT / SNAP. Surges are telegraphed 0.6s ahead with an
+   arrow label and sound: release through the surge or the line snaps;
+   rest too long on slack line and the hook slips.
+5. **Sell, upgrade, unlock** — ledger, orders, shop, journal on the right rail.
+
+## Controls
+
+| Input | Action |
+| --- | --- |
+| Mouse move | Aim cast / steer the bell |
+| Click / Space | Cast, ring, hook (context) |
+| Hold Click / Space | Reel during the duel |
+| Arrow keys | Nudge aim / steer bell |
+| 1–6 | Travel to a spot (locked spots show their price) |
+| H | Help panel |
+| M | Mute |
+| Esc | Close panel / pause |
+
+Synthesized WebAudio throughout: the bell's inharmonic ring, water ambience,
+reel clicks, a tension creak that rises with the line load, and a generative
+plucked loop that changes with the day phase. Reduced-motion is respected.
+
+## Source layout
+
+Static files under `game/`, no build step, no network, no libraries — hand-rolled
+Canvas 2D in ES modules split by responsibility:
+
+- `game/src/data.js` — 6 spots, 36 species, 12 gear, 18 orders, 4 phases
+- `game/src/sim.js` — seeded RNG, pricing, spawn weights, the tension duel
+- `game/src/render.js` — scenery, procedural fish, HUD, panels
+- `game/src/audio.js` — synthesized sound and music
+- `game/src/save.js` — save shape and localStorage persistence
+- `game/src/main.js` — state machine, input, update loop
+
+`main.ts` hands the game in with the vendored make.fun library, as the kit asks.
+Screenshots are real renders of the game (deterministic `?shot=` staging).
+
+MIT licensed. An original game: idea, art, sounds, and names are its own.
