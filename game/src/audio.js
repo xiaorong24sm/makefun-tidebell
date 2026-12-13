@@ -1,5 +1,4 @@
-// Synthesized WebAudio: bell ring (the signature), water ambience, reel clicks,
-// tension creak, catch fanfare, and a gentle generative plucked loop per day phase.
+// Synthesized WebAudio: bell, water, reel, creak, fanfare, phase music.
 export class AudioEngine {
   constructor() {
     this.ctx = null; this.master = null; this.muted = false; this.volume = 0.8;
@@ -16,7 +15,6 @@ export class AudioEngine {
     this.startWater();
   }
   setMuted(m) { this.muted = m; if (this.master) this.master.gain.value = m ? 0 : this.volume; }
-  setVolume(v) { this.volume = v; if (this.master && !this.muted) this.master.gain.value = v; }
 
   tone(freq, dur, { type = 'sine', gain = 0.15, slide = 0, delay = 0 } = {}) {
     if (!this.ctx) return;

@@ -1,6 +1,4 @@
-// Save shape + localStorage persistence. Pure (de)serialization so tests can round-trip it.
-// deserialize() hardens every field: a corrupt or hand-edited save can never put
-// the game into an out-of-range spot/phase or resurrect phantom fish and gear.
+// Save shape + persistence; deserialize() hardens every field.
 import { GEAR, SPECIES, MEDALS } from './data.js';
 import { gradeOf } from './sim.js';
 
@@ -84,7 +82,7 @@ export function deserialize(text) {
     out.medals = Array.isArray(raw.medals) ? [...new Set(raw.medals.filter(id => medalIds.has(id)))] : [];
     out.daily = { date: raw.daily && /^\d{4}-\d{2}-\d{2}$/.test(raw.daily.date) ? raw.daily.date : '' };
     { // medal counters: sanitize each; pre-medal saves derive what the journal
-      // proves (shy/bold/rare/legendary catch counts, spots unlocked = visited)
+      // pre-medal saves derive counters the journal proves.
       const rs = raw.stats && typeof raw.stats === 'object' && !Array.isArray(raw.stats) ? raw.stats : null;
       const st = { ...base.stats };
       for (const k of ['legendary', 'trophy', 'shy', 'bold', 'rare', 'night', 'strong', 'orders',

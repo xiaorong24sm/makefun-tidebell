@@ -18,10 +18,11 @@ hold to reel, release through the telegraphed surge, keep the needle in the gree
 (one per spot, strength scaled by phase) · **4 size grades** (S / M / L /
 TROPHY by weight percentile) · **12 gear items** (4 rods + 4 bells + 4 baits) ·
 **24 rotating harbor orders** · **24 medals** (first legendary, trophy x5,
-journal 12/24/36/48, combo x5, Golden Hour 1000, shy whisperer, night owl,
+journal 12/24/36/48, combo x8, Golden Hour 1000, shy whisperer, night owl,
 current rider, order master, perfect hooks, feint reader, all 8 spots and
 more, each a real tracked counter with live progress) · a date-seeded
-**Daily Tide** target (species + spot + phase, bonus once per local day) ·
+**Daily Tide** target in water you have unlocked (species + spot + phase,
+bonus once per local day) ·
 a 90-second **Golden Hour** scored mode with combo multiplier. Every number
 is real, playable content defined in `game/src/data.js` and `game/src/sim.js`.
 

@@ -1,10 +1,9 @@
 // TIDEBELL — ring the deep, read the surge.
-// State machine + input + update loop. Drawing lives in render.js, rules in sim.js.
 import { SPOTS, SPECIES, PHASES, GEAR, MEDALS } from './data.js';
 import { makeRng, rollWeight, catchValue, pickSpecies, newDuel, stepDuel, orderAt,
   buyGear, equipGear, sellLedger, unlockSpot, canOpenPanel, goldenExpired, nextFocus,
   gradeOf, currentAt, applyDrift, ringHits, canBite, ensureVariety,
-  awardMedals, dailyTide, localDateStr, claimDaily } from './sim.js';
+  awardMedals, dailyTide, localDateStr, claimDaily, queueToast, ageToasts } from './sim.js';
 import { loadSave, storeSave, freshSave } from './save.js';
 import { AudioEngine } from './audio.js';
 import { render, W, H, SURFACE } from './render.js';
@@ -19,30 +18,30 @@ const statusEl = document.getElementById('status');
 const audio = new AudioEngine();
 const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+const save0 = SHOT ? freshSave() : loadSave(window.localStorage);
 const G = {
-  save: SHOT ? freshSave() : loadSave(window.localStorage),
+  save: save0,
   mode: 'title', panel: null, paused: false, time: 0, reduced,
   fish: [], rings: [], particles: [], buttons: [],
   mouse: { x: 820, y: 420 }, aimPoint: { x: 820, y: 420 },
   lure: { x: 820, y: 420 }, castAnim: null, ringCooldown: 0,
   hooked: { x: 820, y: 420 }, hookedFish: null, duel: null, biteT: 0, bitePerfect: false,
   lastCatch: null, combo: 1, golden: null, toast: null, toasts: [], flash: null,
-  daily: dailyTide(localDateStr()), dailyT: 0,
+  daily: dailyTide(localDateStr(), save0.unlocked), dailyT: 0,
   holding: false, keys: {}, reelClickT: 0, prevDuelState: 'calm', shot: !!SHOT,
   focusIdx: -1, focusAction: null, focusVisible: false, inputLockT: 0, landT: 0, quietT: 9,
 };
 audio.muted = G.save.muted; audio.volume = G.save.volume; audio.phase = G.save.phase;
-awardMedals(G.save); // migrated saves silently collect medals already earned
+awardMedals(G.save);
 
 const gearPower = (kind) => (GEAR.find(g => g.id === G.save.equipped[kind]) || { power: 1 }).power;
 const DEPTH_Y = [302, 448, 590];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 function persist() { if (!SHOT) storeSave(window.localStorage, G.save); }
-// Toasts queue instead of overwriting: an order, a Daily Tide and two medals
-// from one catch each get their moment, and none shows over the catch card.
+// Toasts queue (cap 3, medal first): see sim.js queueToast.
 function toast(text, secs = 2.6, sound = false) {
-  if (G.toasts.length < 5 && !G.toasts.some(q => q.text === text)) G.toasts.push({ text, t: secs, sound });
+  queueToast(G.toasts, { text, t: secs, sound, medal: sound });
 }
 function checkMedals() {
   for (const m of awardMedals(G.save)) toast(`Medal unlocked: ${m.name}!`, 3.4, true);
@@ -55,7 +54,7 @@ function spawnFish() {
   const counts = {}, picks = [];
   for (let i = 0; i < 13; i++) {
     let spIdx = pickSpecies(G.save.spot, G.save.phase, bait, rng);
-    for (let r = 0; r < 6 && (counts[spIdx] || 0) >= 4; r++) // cap monoculture: max 4 of a species
+    for (let r = 0; r < 6 && (counts[spIdx] || 0) >= 4; r++)
       spIdx = pickSpecies(G.save.spot, G.save.phase, bait, rng);
     counts[spIdx] = (counts[spIdx] || 0) + 1;
     picks.push(spIdx);
@@ -113,7 +112,7 @@ function cast() {
 function ring() {
   if (G.mode !== 'lure' || G.ringCooldown > 0) return;
   const power = gearPower('bell');
-  G.ringCooldown = 1.1; G.quietT = 0; // ringing scares shy fish off for a while
+  G.ringCooldown = 1.1; G.quietT = 0;
   G.rings.push({ x: G.lure.x, y: G.lure.y, r: 8, max: 200 * power, hit: new Set() });
   audio.ensure(); audio.bell(power);
   bubbles(G.lure.x, G.lure.y, 10);
@@ -150,11 +149,11 @@ function endDuel(result) {
     if (grade.id === 'TROPHY') rec.trophy = true;
     G.save.journal[f.sp] = rec;
     G.save.ledger.push({ sp: f.sp, kg, value, grade: grade.id });
-    G.landT = 1; // boat pitch/roll as the catch lands in the crate
+    G.landT = 1;
     G.save.totalCaught++;
     if (G.bitePerfect) G.combo = Math.min(8, G.combo + 1);
     if (G.golden) { G.golden.score += value * G.combo; G.golden.caught++; }
-    { const st = G.save.stats; // medal counters, one honest increment each
+    { const st = G.save.stats;
       if (sp.rarity === 'legendary') st.legendary++;
       if (sp.rarity === 'rare') st.rare++;
       if (grade.id === 'TROPHY') st.trophy++;
@@ -178,10 +177,10 @@ function endDuel(result) {
     }
     G.save.orders = G.save.orders.filter(o => o.got < o.count);
     ensureOrders();
-    { // Daily Tide pays once per local day; re-derive today at landing time
-      // so a catch across midnight claims the new tide, never yesterday's.
+    {
+      // Daily Tide re-derived at landing: midnight-safe claim.
       const today = localDateStr();
-      if (today !== G.daily.date) G.daily = dailyTide(today);
+      if (today !== G.daily.date) G.daily = dailyTide(today, G.save.unlocked);
       const claim = claimDaily(G.save, f.sp, G.save.spot, G.save.phase, today);
       if (claim.ok) { toast(`Daily Tide complete: +${claim.bonus} coins!`, 3.6); audio.coin(); }
     }
@@ -205,7 +204,7 @@ function endDuel(result) {
     toast(msgs[result] || 'It got away.');
     if (result === 'snapped') {
       audio.snap(); G.flash = { a: 0.22, color: '#ffb0a0' };
-      splash(G.hooked.x, G.hooked.y, 26, '#ffd9d0', 170);   // snap spray at the break
+      splash(G.hooked.x, G.hooked.y, 26, '#ffd9d0', 170);
       splash(G.hooked.x, SURFACE, 18);
     }
     G.combo = 1; G.mode = 'aim';
@@ -213,7 +212,7 @@ function endDuel(result) {
   }
   G.hookedFish = null; G.duel = null; G.holding = false; G.inputLockT = 0.28;
   spawnFish(); persist();
-  if (goldenExpired(G.golden, G.mode)) endGolden();  // deferred expiry settles now
+  if (goldenExpired(G.golden, G.mode)) endGolden();
 }
 
 function primaryAction() {
@@ -228,11 +227,11 @@ function primaryAction() {
 
 function setSpot(i) {
   if (!canOpenPanel(G.mode)) { toast('Land this fish first!'); return; }
-  if (G.inputLockT > 0) return; // rapid spot switching: one travel per beat
+  if (G.inputLockT > 0) return;
   if (i === G.save.spot && G.save.unlocked[i]) { G.panel = null; return; }
   const r = unlockSpot(G.save, i);
   if (!r.ok) { toast(`${SPOTS[i].name} needs ${SPOTS[i].unlock} coins. Sell your catch and finish orders.`); return; }
-  if (r.reason === 'unlocked') { toast(`${SPOTS[i].name} unlocked!`); audio.coin(); }
+  if (r.reason === 'unlocked') { toast(`${SPOTS[i].name} unlocked!`); audio.coin(); G.daily = dailyTide(localDateStr(), G.save.unlocked); }
   G.save.spot = i; G.mode = 'aim'; G.panel = null; G.holding = false; G.inputLockT = 0.2;
   if (!G.save.stats.visited.includes(i)) G.save.stats.visited.push(i);
   checkMedals();
@@ -306,7 +305,6 @@ function updateFish(dt) {
       f.state = 'approach'; f.interest = Math.max(f.interest, 0.4);
     }
     // Shy fish flee the ring but creep to a QUIET bell: no ring for 1.6s+
-    // and the lure close. Lazy fish also stir for a very close quiet bell.
     if (G.mode === 'lure' && f.state === 'swim' && G.quietT > 1.6 &&
         ((sp.behavior === 'shy' && dist < 125 * bait) || (sp.behavior === 'lazy' && dist < 78 * bait))) {
       f.state = 'approach'; f.interest = Math.max(f.interest, 0.55);
@@ -317,7 +315,7 @@ function updateFish(dt) {
       f.x += ((dx / (dist || 1)) * sp2 + cur.fishVx) * dt; f.y += (dy / (dist || 1)) * sp2 * dt;
       f.dir = dx >= 0 ? 1 : -1;
       if (dist < 52) {
-        if (!f.nibbleNeed) f.nibbleNeed = rng.range(1.4, 2.6) / bait * (f.interest > 0.7 ? 0.75 : 1); // rolled once per approach
+        if (!f.nibbleNeed) f.nibbleNeed = rng.range(1.4, 2.6) / bait * (f.interest > 0.7 ? 0.75 : 1);
         f.nibbleT += dt;
         if (f.nibbleT > 0.45 && rng() < dt * 0.5 * bait) audio.nibble();
         if (canBite(G.mode, G.panel, G.paused) && f.nibbleT > f.nibbleNeed) { f.nibbleNeed = 0; startBite(f); return; }
@@ -332,14 +330,14 @@ function updateFish(dt) {
       f.state = 'swim';
       f.wanderT -= dt;
       if (f.wanderT <= 0) { f.wanderT = rng.range(2.5, 6); if (rng() < 0.4) { f.dir *= -1; f.bank = f.dir * 0.38; } }
-      f.x += (f.dir * f.speed + cur.fishVx) * (reduced ? dt * 0.25 : dt); // current carries swimmers
+      f.x += (f.dir * f.speed + cur.fishVx) * (reduced ? dt * 0.25 : dt);
       f.y += (DEPTH_Y[sp.depth] + Math.sin(G.time * 0.6 + f.phase) * 26 - f.y) * dt * 0.5;
     }
     if (f.x < 345) { f.x = 345; if (f.dir < 0) f.bank = 0.38; f.dir = 1; }
     if (f.x > 1115) { f.x = 1115; if (f.dir > 0) f.bank = -0.38; f.dir = -1; }
     f.y = clamp(f.y, SURFACE + 42, 636);
     f.vx = dt > 0 ? (f.x - px) / dt : 0; f.vy = dt > 0 ? (f.y - py) / dt : 0;
-    f.bank = (f.bank || 0) * Math.max(0, 1 - dt * 2.6); // banking eases out of the turn
+    f.bank = (f.bank || 0) * Math.max(0, 1 - dt * 2.6);
   }
 }
 
@@ -364,16 +362,17 @@ function updateRings(dt) {
 }
 
 function update(dt) {
-  G.time += dt * (reduced ? 0.12 : 1); // ambient animation clock slows; gameplay dt unchanged
+  G.time += dt * (reduced ? 0.12 : 1);
   if (G.toast) { G.toast.t -= dt; if (G.toast.t <= 0) G.toast = null; }
+  G.toasts = ageToasts(G.toasts, dt);
   if (!G.toast && G.toasts.length && G.mode !== 'caught') {
     G.toast = G.toasts.shift();
-    if (G.toasts.length) G.toast.t = Math.min(G.toast.t, 1.5); // backlog drains fast, never stale
-    if (G.toast.sound) audio.fanfare(false); // medal fanfare as its toast lands
+    if (G.toasts.length) G.toast.t = Math.min(G.toast.t, G.toast.medal ? 2.4 : 1.5);
+    if (G.toast.sound) audio.fanfare(false);
   }
   G.dailyT += dt;
   if (G.dailyT > 5) { G.dailyT = 0; const today = localDateStr();
-    if (today !== G.daily.date) { G.daily = dailyTide(today);
+    if (today !== G.daily.date) { G.daily = dailyTide(today, G.save.unlocked);
       toast(`New Daily Tide: catch a ${SPECIES[G.daily.sp].name} at ${PHASES[G.daily.phase].name}.`, 4); } }
   if (G.flash) G.flash.a -= dt * 0.9;
   for (const p of G.particles) {
@@ -382,7 +381,7 @@ function update(dt) {
   G.particles = G.particles.filter(p => p.life > 0 && p.y < H + 10);
   G.inputLockT = Math.max(0, G.inputLockT - dt);
   G.landT = Math.max(0, G.landT - dt * 0.8);
-  if (G.shot || G.paused || G.panel) return; // menus freeze fish: no bite can start
+  if (G.shot || G.paused || G.panel) return;
   audio.musicTick(performance.now() / 1000);
   if (G.golden) { G.golden.t -= dt; if (goldenExpired(G.golden, G.mode)) endGolden(); }
   G.ringCooldown = Math.max(0, G.ringCooldown - dt);
@@ -461,7 +460,7 @@ window.addEventListener('pointerup', () => { G.holding = false; });
 window.addEventListener('keydown', (e) => {
   if (e.repeat) { G.keys[e.code] = true; return; }
   G.keys[e.code] = true;
-  if (e.code === 'Tab') {  // keyboard-only loop: Tab cycles every button, Enter fires it
+  if (e.code === 'Tab') {
     e.preventDefault();
     G.focusIdx = nextFocus(G.focusIdx, G.buttons.length, e.shiftKey ? -1 : 1);
     G.focusAction = G.buttons[G.focusIdx] ? G.buttons[G.focusIdx].action : null;
@@ -542,11 +541,11 @@ function stageShot(name) {
     G.rings.push({ x: 720, y: 460, r: 225, max: 330, hit: new Set() });
   }
   G.save.stats.visited = G.save.unlocked.map((u, i) => u ? i : -1).filter(i => i >= 0);
+  G.daily = dailyTide(localDateStr(), G.save.unlocked);
   awardMedals(G.save);
 }
 
-// Read-only state snapshot for automated playthrough tests. No setters, no
-// gameplay effect; harmless in production.
+// Read-only state snapshot for playthrough tests.
 window.__tidebell = () => ({
   mode: G.mode, panel: G.panel, paused: G.paused, reduced: G.reduced,
   coins: G.save.coins, spot: G.save.spot, phase: G.save.phase, casts: G.save.casts,

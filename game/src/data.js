@@ -1,12 +1,10 @@
-// TIDEBELL content data: 8 spots, 48 species, 12 gear, 24 orders, 24 medals, 4 phases,
-// 8 spot currents, 4 size grades (sim.js).
-// Every number the title and README quote comes from these tables.
+// TIDEBELL data: 8 spots, 48 species, 12 gear, 24 orders/medals, 4 phases.
 
 export const PHASES = [
-  { id: 'dawn',  name: 'Dawn',  icon: 'sunrise', sky: ['#2b3a67', '#e8907c', '#ffd9a0'], sun: '#ffb37c', sunY: 0.82, tint: 'rgba(255,150,90,0.10)', music: 0 },
-  { id: 'noon',  name: 'Noon',  icon: 'sun',     sky: ['#3d7dc4', '#7ec3e8', '#d8f2f7'], sun: '#fff3b0', sunY: 0.18, tint: 'rgba(120,200,255,0.05)', music: 1 },
-  { id: 'dusk',  name: 'Dusk',  icon: 'sunset',  sky: ['#33254f', '#b5526e', '#ff9e64'], sun: '#ff8c5a', sunY: 0.88, tint: 'rgba(255,110,80,0.12)', music: 2 },
-  { id: 'night', name: 'Night', icon: 'moon',    sky: ['#060b24', '#12224d', '#1d3a5f'], sun: '#e8ecff', sunY: 0.22, tint: 'rgba(20,40,110,0.16)', music: 3 },
+  { id: 'dawn',  name: 'Dawn',  icon: 'sunrise', sky: ['#2b3a67', '#e8907c', '#ffd9a0'], sun: '#ffb37c', sunY: 0.82, tint: 'rgba(255,150,90,0.10)' },
+  { id: 'noon',  name: 'Noon',  icon: 'sun',     sky: ['#3d7dc4', '#7ec3e8', '#d8f2f7'], sun: '#fff3b0', sunY: 0.18, tint: 'rgba(120,200,255,0.05)' },
+  { id: 'dusk',  name: 'Dusk',  icon: 'sunset',  sky: ['#33254f', '#b5526e', '#ff9e64'], sun: '#ff8c5a', sunY: 0.88, tint: 'rgba(255,110,80,0.12)' },
+  { id: 'night', name: 'Night', icon: 'moon',    sky: ['#060b24', '#12224d', '#1d3a5f'], sun: '#e8ecff', sunY: 0.22, tint: 'rgba(20,40,110,0.16)' },
 ];
 
 // scenery: reed | lantern | kelp | chapel | ice | trench | ember | moonbay
@@ -28,10 +26,7 @@ export const RARITY = {
   legendary: { name: 'Legendary', stars: 4, base: 500, weight: 1.5 },
 };
 
-// behavior: curious (turns to the bell) | shy (darts away) | bold (charges) | lazy (slow drift, needs close ring)
-// shape: slim | round | long | flat | bulky | finned.  pattern: plain | stripes | spots | bands | glow
-// depth: 0 shallow, 1 mid, 2 deep.  phases: which day phases it is active in (indices into PHASES).
-// size: body length in px at reference scale.  kg: [min,max] weight.  fight: surge strength 0..1.
+// behavior: curious | shy | bold | lazy; shape/pattern/depth/phases/size/kg/fight.
 const S = (name, spot, rarity, behavior, shape, pattern, depth, phases, size, kg, fight, body, fin, mark) =>
   ({ name, spot, rarity, behavior, shape, pattern, depth, phases, size, kg, fight, body, fin, mark });
 
@@ -94,7 +89,7 @@ export const SPECIES = [
   S('Paper Moon Queen',  7, 'legendary', 'curious', 'finned', 'glow',    1, [3],       134,[4.5,10.5], 0.91, '#eef0f8', '#b8c4e8', '#ffd97a'),
 ];
 
-// kind: rod (reel power + line strength), bell (ring radius + reveal time), bait (attraction + rare luck)
+// kind: rod = reel, bell = ring radius/reveal, bait = attraction.
 export const GEAR = [
   { id: 'rod1', kind: 'rod',  name: 'Willow Rod',    price: 0,    power: 1.00, desc: 'A bendy starter rod.' },
   { id: 'rod2', kind: 'rod',  name: 'Bamboo Rod',    price: 120,  power: 1.25, desc: 'Reels faster, steadier line.' },
@@ -110,7 +105,7 @@ export const GEAR = [
   { id: 'bai4', kind: 'bait', name: 'Moon Moth',     price: 900,  power: 2.30, desc: 'Rare fish rise.' },
 ];
 
-// 24 rotating orders: catch `count` of species index `sp` for `bonus` coins on top of sale value.
+// 24 rotating orders: catch count of species sp for bonus coins.
 export const ORDERS = [
   { sp: 0,  count: 3, bonus: 60 },  { sp: 3,  count: 2, bonus: 120 }, { sp: 36, count: 3, bonus: 90 },
   { sp: 6,  count: 3, bonus: 70 },  { sp: 9,  count: 2, bonus: 140 }, { sp: 42, count: 4, bonus: 80 },
@@ -122,8 +117,7 @@ export const ORDERS = [
   { sp: 22, count: 1, bonus: 260 }, { sp: 28, count: 1, bonus: 300 }, { sp: 34, count: 1, bonus: 340 },
 ];
 
-// Silhouette form per species name: the renderer draws a distinct body plan for
-// each, so a ray reads as a ray and a dragonfish carries whiskers and a crest.
+// Silhouette form per species: distinct body plan per name.
 export const FORM = {
   'Festival Dragonfish': 'dragon', 'Golden Reed King': 'dragon',
   'Starfall Ray': 'ray', 'Dock Bream': 'ray',
@@ -135,8 +129,7 @@ export const FORM = {
   'Verdant Saint': 'saint', 'Winter Crown': 'crown',
   'Emberfall Dragon': 'dragon', 'Obsidian Pike': 'pike',
   'Silver Crescent': 'eel', 'Paper Moon Queen': 'crescent',
-  // every remaining species named explicitly: no journal silhouette ever
-  // falls back to a generic oval (asserted for all 48 in tests).
+  // remaining species named explicitly: no generic-oval silhouette.
   'Reed Perch': 'slim', 'Sun Minnow': 'slim', 'Pond Dace': 'round',
   'Lily Carp': 'round', 'Amber Tench': 'bulky', 'Lantern Smelt': 'slim',
   'Paperfin': 'finned', 'Cinder Koi': 'round', 'Kelp Wrasse': 'slim',
@@ -150,8 +143,6 @@ export const FORM = {
 export const formOf = (sp) => FORM[sp.name] || sp.shape;
 
 // 24 medals: long-tail goals, each a real tracked counter (sim.js medalValue).
-// stat names the counter, target the honest threshold; progress is capped
-// for display and awarding is idempotent, so no medal can unlock twice.
 const M = (id, name, desc, icon, stat, target) => ({ id, name, desc, icon, stat, target });
 export const MEDALS = [
   M('first', 'First Catch', 'Land your first fish', 'fish', 'caught', 1),
@@ -161,7 +152,7 @@ export const MEDALS = [
   M('journal24', 'Journal 24', 'Stamp 24 species', 'book', 'journal', 24),
   M('journal36', 'Journal 36', 'Stamp 36 species', 'book', 'journal', 36),
   M('journal48', 'Full Journal', 'Stamp all 48 species', 'book', 'journal', 48),
-  M('combo5', 'Combo x5', 'Reach a x5 combo', 'bolt', 'combo', 5),
+  M('combo5', 'Combo x8', 'Reach a x8 combo', 'bolt', 'combo', 8), // id kept: earned stays earned,
   M('golden1000', 'Golden 1000', 'Score 1000 in Golden Hour', 'clock', 'golden', 1000),
   M('shy10', 'Shy Whisperer', 'Catch 10 shy fish', 'eye', 'shy', 10),
   M('night20', 'Night Owl', 'Catch 20 fish at Night', 'moon', 'night', 20),
@@ -187,8 +178,7 @@ export const BEHAVIOR = {
   lazy:    { icon: 'moon',  label: 'Lazy: needs a close ring' },
 };
 
-// Rotating targeting tips (title screen + orders panel): teach the reads
-// that passive play misses, shy stealth above all.
+// Rotating targeting tips (title + orders panel).
 export const TIPS = [
   'Shy fish creep to a quiet bell: stop ringing, creep close, wait.',
   'BIG SURGE (two bolts) hits harder: release early, or gamble for line.',
