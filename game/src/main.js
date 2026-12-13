@@ -1,9 +1,10 @@
 // TIDEBELL — ring the deep, read the surge.
 // State machine + input + update loop. Drawing lives in render.js, rules in sim.js.
-import { SPOTS, SPECIES, PHASES, GEAR } from './data.js';
+import { SPOTS, SPECIES, PHASES, GEAR, MEDALS } from './data.js';
 import { makeRng, rollWeight, catchValue, pickSpecies, newDuel, stepDuel, orderAt,
   buyGear, equipGear, sellLedger, unlockSpot, canOpenPanel, goldenExpired, nextFocus,
-  gradeOf, currentAt, applyDrift, ringHits, canBite, ensureVariety } from './sim.js';
+  gradeOf, currentAt, applyDrift, ringHits, canBite, ensureVariety,
+  awardMedals, dailyTide, localDateStr, claimDaily } from './sim.js';
 import { loadSave, storeSave, freshSave } from './save.js';
 import { AudioEngine } from './audio.js';
 import { render, W, H, SURFACE } from './render.js';
@@ -25,18 +26,27 @@ const G = {
   mouse: { x: 820, y: 420 }, aimPoint: { x: 820, y: 420 },
   lure: { x: 820, y: 420 }, castAnim: null, ringCooldown: 0,
   hooked: { x: 820, y: 420 }, hookedFish: null, duel: null, biteT: 0, bitePerfect: false,
-  lastCatch: null, combo: 1, golden: null, toast: null, flash: null,
+  lastCatch: null, combo: 1, golden: null, toast: null, toasts: [], flash: null,
+  daily: dailyTide(localDateStr()), dailyT: 0,
   holding: false, keys: {}, reelClickT: 0, prevDuelState: 'calm', shot: !!SHOT,
   focusIdx: -1, focusAction: null, focusVisible: false, inputLockT: 0, landT: 0, quietT: 9,
 };
 audio.muted = G.save.muted; audio.volume = G.save.volume; audio.phase = G.save.phase;
+awardMedals(G.save); // migrated saves silently collect medals already earned
 
 const gearPower = (kind) => (GEAR.find(g => g.id === G.save.equipped[kind]) || { power: 1 }).power;
 const DEPTH_Y = [302, 448, 590];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 function persist() { if (!SHOT) storeSave(window.localStorage, G.save); }
-function toast(text, secs = 2.6) { G.toast = { text, t: secs }; }
+// Toasts queue instead of overwriting: an order, a Daily Tide and two medals
+// from one catch each get their moment, and none shows over the catch card.
+function toast(text, secs = 2.6, sound = false) {
+  if (G.toasts.length < 5 && !G.toasts.some(q => q.text === text)) G.toasts.push({ text, t: secs, sound });
+}
+function checkMedals() {
+  for (const m of awardMedals(G.save)) toast(`Medal unlocked: ${m.name}!`, 3.4, true);
+}
 function say(text) { if (statusEl) statusEl.textContent = text; }
 
 function spawnFish() {
@@ -85,7 +95,7 @@ function bubbles(x, y, n) {
   });
 }
 
-// ---- actions ------------------------------------------------------------------
+// ---- actions ---
 function cast() {
   if (G.mode !== 'aim') return;
   audio.ensure(); audio.cast();
@@ -144,14 +154,38 @@ function endDuel(result) {
     G.save.totalCaught++;
     if (G.bitePerfect) G.combo = Math.min(8, G.combo + 1);
     if (G.golden) { G.golden.score += value * G.combo; G.golden.caught++; }
+    { const st = G.save.stats; // medal counters, one honest increment each
+      if (sp.rarity === 'legendary') st.legendary++;
+      if (sp.rarity === 'rare') st.rare++;
+      if (grade.id === 'TROPHY') st.trophy++;
+      if (sp.behavior === 'shy') st.shy++;
+      if (sp.behavior === 'bold') st.bold++;
+      if (G.save.phase === 3) st.night++;
+      if (currentAt(G.save.spot, G.save.phase).flow >= 0.65) st.strong++;
+      if (G.bitePerfect) st.perfect++;
+      if (G.duel && G.duel.feintSeen) st.feint++;
+      if (G.golden) st.goldenFish++;
+      st.combo = Math.max(st.combo, G.combo);
+      if (!st.phases.includes(G.save.phase)) st.phases.push(G.save.phase);
+      if (!st.visited.includes(G.save.spot)) st.visited.push(G.save.spot);
+    }
     for (const o of G.save.orders) {
       if (o.sp === f.sp && o.got < o.count) {
         o.got++;
-        if (o.got >= o.count) { G.save.coins += o.bonus; toast(`Order complete: +${o.bonus} coins!`); audio.coin(); }
+        if (o.got >= o.count) { G.save.coins += o.bonus; G.save.stats.orders++;
+          toast(`Order complete: +${o.bonus} coins!`); audio.coin(); }
       }
     }
     G.save.orders = G.save.orders.filter(o => o.got < o.count);
     ensureOrders();
+    { // Daily Tide pays once per local day; re-derive today at landing time
+      // so a catch across midnight claims the new tide, never yesterday's.
+      const today = localDateStr();
+      if (today !== G.daily.date) G.daily = dailyTide(today);
+      const claim = claimDaily(G.save, f.sp, G.save.spot, G.save.phase, today);
+      if (claim.ok) { toast(`Daily Tide complete: +${claim.bonus} coins!`, 3.6); audio.coin(); }
+    }
+    checkMedals();
     G.lastCatch = { sp: f.sp, kg, value, isNew, perfect: G.bitePerfect, grade: grade.id };
     G.mode = 'caught';
     audio.fanfare(sp.rarity === 'legendary');
@@ -200,6 +234,8 @@ function setSpot(i) {
   if (!r.ok) { toast(`${SPOTS[i].name} needs ${SPOTS[i].unlock} coins. Sell your catch and finish orders.`); return; }
   if (r.reason === 'unlocked') { toast(`${SPOTS[i].name} unlocked!`); audio.coin(); }
   G.save.spot = i; G.mode = 'aim'; G.panel = null; G.holding = false; G.inputLockT = 0.2;
+  if (!G.save.stats.visited.includes(i)) G.save.stats.visited.push(i);
+  checkMedals();
   spawnFish(); persist();
   say(`Now fishing ${SPOTS[i].name}, ${PHASES[G.save.phase].name}.`);
 }
@@ -207,7 +243,7 @@ function setSpot(i) {
 function doButton(action) {
   audio.ensure(); audio.ui();
   // Menus never freeze a bite/duel: no panel, spot or Golden toggle mid-fight.
-  const menuAction = /^(spot:|shop$|journal$|orders$|ledger$|golden$)/.test(action);
+  const menuAction = /^(spot:|shop$|journal$|orders$|ledger$|medals$|golden$)/.test(action);
   if (menuAction && !canOpenPanel(G.mode)) { toast('Land this fish first!'); return; }
   if (action.startsWith('spot:')) return setSpot(+action.slice(5));
   if (action.startsWith('tab:')) { G.panel = action.slice(4); return; }
@@ -218,19 +254,20 @@ function doButton(action) {
     else if (!r.ok) toast('That gear is not yours yet.');
     else if (r.reason === 'bought') { audio.coin(); toast(`${r.gear.name} bought and equipped.`); }
     else toast(`${r.gear.name} equipped.`);
-    persist(); return;
+    checkMedals(); persist(); return;
   }
   switch (action) {
     case 'play': G.mode = 'aim'; spawnFish(); break;
     case 'continue': G.mode = 'aim'; G.inputLockT = 0.28; break;
-    case 'shop': case 'journal': case 'orders': case 'ledger':
+    case 'shop': case 'journal': case 'orders': case 'ledger': case 'medals':
       G.panel = action; G.holding = false; break;
     case 'close-panel': G.panel = null; G.inputLockT = 0.22; break;
     case 'resume': G.paused = false; G.holding = !!G.keys.Space; break;
     case 'mute': toggleMute(); break;
     case 'sell-all': {
       const r = sellLedger(G.save);
-      if (r.ok) { audio.coin(); toast(`Sold the crate for ${r.total} coins.`); }
+      if (r.ok) { audio.coin(); G.save.stats.sold += r.total;
+        toast(`Sold the crate for ${r.total} coins.`); checkMedals(); }
       else toast('The crate is already empty.');
       persist(); break;
     }
@@ -247,7 +284,7 @@ function endGolden() {
   G.save.coins += bonus;
   G.save.bestGolden = Math.max(G.save.bestGolden, G.golden.score);
   toast(`Golden Hour over: score ${G.golden.score}, ${G.golden.caught} fish, +${bonus} coins. Best ${G.save.bestGolden}.`, 4);
-  G.golden = null; G.combo = 1; audio.fanfare(false); persist();
+  G.golden = null; G.combo = 1; audio.fanfare(false); checkMedals(); persist();
 }
 
 function toggleMute() {
@@ -255,7 +292,7 @@ function toggleMute() {
   toast(G.save.muted ? 'Sound off.' : 'Sound on.'); persist();
 }
 
-// ---- update -------------------------------------------------------------------
+// ---- update ---
 function updateFish(dt) {
   const bait = gearPower('bait');
   const cur = currentAt(G.save.spot, G.save.phase, gearPower('bell'), bait);
@@ -329,6 +366,15 @@ function updateRings(dt) {
 function update(dt) {
   G.time += dt * (reduced ? 0.12 : 1); // ambient animation clock slows; gameplay dt unchanged
   if (G.toast) { G.toast.t -= dt; if (G.toast.t <= 0) G.toast = null; }
+  if (!G.toast && G.toasts.length && G.mode !== 'caught') {
+    G.toast = G.toasts.shift();
+    if (G.toasts.length) G.toast.t = Math.min(G.toast.t, 1.5); // backlog drains fast, never stale
+    if (G.toast.sound) audio.fanfare(false); // medal fanfare as its toast lands
+  }
+  G.dailyT += dt;
+  if (G.dailyT > 5) { G.dailyT = 0; const today = localDateStr();
+    if (today !== G.daily.date) { G.daily = dailyTide(today);
+      toast(`New Daily Tide: catch a ${SPECIES[G.daily.sp].name} at ${PHASES[G.daily.phase].name}.`, 4); } }
   if (G.flash) G.flash.a -= dt * 0.9;
   for (const p of G.particles) {
     p.x += p.vx * dt; p.y += p.vy * dt; p.vy += (p.grav || 0) * dt; p.life -= dt * 0.9;
@@ -395,7 +441,7 @@ function update(dt) {
   }
 }
 
-// ---- input ----------------------------------------------------------------------
+// ---- input ---
 function toGame(e) {
   const r = canvas.getBoundingClientRect();
   return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H };
@@ -446,7 +492,7 @@ window.addEventListener('keyup', (e) => {
   if (e.code === 'Space') G.holding = false;
 });
 
-// ---- screenshot staging (real game state, deterministic) -------------------------
+// ---- screenshot staging (real game state, deterministic) ---
 function stageShot(name) {
   const put = (sp, x, y, dir, reveal, react = 0, scale = 1.1) =>
     G.fish.push({ sp, x, y, dir, speed: 26, scale, phase: x * 0.01, reveal, reactT: react, state: 'swim', interest: 0, nibbleT: 0, wanderT: 9, bank: 0, vx: dir * 26, vy: 0 });
@@ -495,6 +541,8 @@ function stageShot(name) {
     put(42, 1020, 320, 1, 0.9, 2, 1.3); put(46, 1075, 610, -1, 0.3); put(44, 430, 460, 1, 0.12);
     G.rings.push({ x: 720, y: 460, r: 225, max: 330, hit: new Set() });
   }
+  G.save.stats.visited = G.save.unlocked.map((u, i) => u ? i : -1).filter(i => i >= 0);
+  awardMedals(G.save);
 }
 
 // Read-only state snapshot for automated playthrough tests. No setters, no
@@ -506,6 +554,10 @@ window.__tidebell = () => ({
   ledger: G.save.ledger.map(c => ({ ...c })), owned: [...G.save.owned],
   unlocked: [...G.save.unlocked], orders: G.save.orders.map(o => ({ ...o })),
   golden: G.golden ? { ...G.golden } : null, bestGolden: G.save.bestGolden,
+  medals: [...G.save.medals], medalTotal: MEDALS.length,
+  stats: { ...G.save.stats, visited: [...G.save.stats.visited], phases: [...G.save.stats.phases] },
+  daily: { ...G.daily, done: G.save.daily.date === G.daily.date },
+  toast: G.toast ? G.toast.text : null, toastQueue: G.toasts.length,
   lure: { ...G.lure }, aim: { ...G.aimPoint }, biteT: G.biteT, holding: G.holding,
   duel: G.duel ? { tension: G.duel.tension, state: G.duel.state, dist: G.duel.dist, result: G.duel.result, big: G.duel.big, feintT: G.duel.feintT } : null,
   lastCatch: G.lastCatch ? { ...G.lastCatch } : null,

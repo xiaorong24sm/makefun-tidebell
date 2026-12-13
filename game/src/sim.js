@@ -1,6 +1,6 @@
 // Pure game logic: seeded RNG, catch pricing, the tension duel, order rotation.
 // No DOM here, so the test suite can drive the exact code the game runs.
-import { SPECIES, RARITY, ORDERS, GEAR, SPOTS, PHASES } from './data.js';
+import { SPECIES, RARITY, ORDERS, GEAR, SPOTS, PHASES, MEDALS } from './data.js';
 
 export function makeRng(seed) {
   let s = (seed >>> 0) || 1;
@@ -34,7 +34,7 @@ export function catchValue(sp, kg) {
   return Math.max(3, Math.round(RARITY[sp.rarity].base * (0.55 + 0.75 * (kg / mid)) * gradeOf(sp, kg).mult));
 }
 
-// ---- currents + tide --------------------------------------------------------
+// ---- currents + tide ---
 // Each spot has a current (data.js cur: [dir, strength]); the day phase scales
 // it, so the tide chart can forecast the next phase honestly. A heavier bell
 // resists lure drift; stronger bait makes fish hold against the flow.
@@ -124,7 +124,7 @@ export function ensureVariety(indices, spotIdx, phaseIdx) {
   return out;
 }
 
-// ---- The tension duel -------------------------------------------------------
+// ---- The tension duel ---
 // dist: 1 = full cast length, 0 = at the boat. tension: 0..100, snap above 100.
 // Fish cycle: calm -> warn (0.6s telegraph) -> surge. Surge strength varies
 // and is labelled before it lands: SURGE (one bolt) or BIG SURGE (two bolts,
@@ -168,7 +168,7 @@ export function stepDuel(d, holding, dt, rng) {
   } else if (d.state === 'warn' && d.tState >= 0.6) {
     d.tState = 0;
     if (d.feint) { // fake-out: label it, then the real BIG surge follows fast
-      d.state = 'calm'; d.feint = false; d.feintT = 0.9; d.nextBig = true;
+      d.state = 'calm'; d.feint = false; d.feintT = 0.9; d.nextBig = true; d.feintSeen = true;
       d.calmFor = 0.55 + rng() * 0.35;
     } else {
       d.state = 'surge';
@@ -206,10 +206,65 @@ export function stepDuel(d, holding, dt, rng) {
   return d;
 }
 
+// ---- medals + Daily Tide ---
+// Medal counters live in save.stats; a few read straight off the save itself
+// (journal size, best Golden score, gear owned) so old saves keep their due.
+export function medalValue(save, stat) {
+  const s = (save && save.stats) || {};
+  if (stat === 'caught') return save.totalCaught || 0;
+  if (stat === 'journal') return Object.keys(save.journal || {}).length;
+  if (stat === 'golden') return save.bestGolden || 0;
+  if (stat === 'gear') return (save.owned || []).length;
+  if (stat === 'spots') return (s.visited || []).length;
+  if (stat === 'phases') return (s.phases || []).length;
+  if (stat === 'combo') return Math.max(1, s.combo || 1);
+  return s[stat] || 0;
+}
+export function medalProgress(save, medal) {
+  const raw = Math.max(0, Math.floor(medalValue(save, medal.stat)) || 0);
+  return { value: Math.min(raw, medal.target), raw, target: medal.target, done: raw >= medal.target };
+}
+// Award every newly-earned medal exactly once; returns the fresh ones.
+export function awardMedals(save) {
+  if (!Array.isArray(save.medals)) save.medals = [];
+  const fresh = [];
+  for (const m of MEDALS)
+    if (!save.medals.includes(m.id) && medalProgress(save, m).done) { save.medals.push(m.id); fresh.push(m); }
+  return fresh;
+}
+// Daily Tide: one date-seeded target (species + its home spot + a phase it is
+// active in), bonus paid once per local calendar day. The date string is the
+// seed, so every player sees the same tide and tomorrow rolls a new one.
+export function localDateStr(d = new Date()) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+export function dailyTide(dateStr) {
+  let h = 2166136261;
+  for (const ch of String(dateStr)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  const rng = makeRng(h >>> 0);
+  const phase = rng.int(0, 3);
+  const pool = SPECIES.map((sp, i) => i).filter(i => SPECIES[i].phases.includes(phase) && SPECIES[i].rarity !== 'legendary'); // daily stays achievable
+  const sp = pool[rng.int(0, pool.length - 1)];
+  const bonus = { common: 120, fine: 200, rare: 350 }[SPECIES[sp].rarity];
+  return { date: String(dateStr), sp, spot: SPECIES[sp].spot, phase, bonus };
+}
+export function claimDaily(save, spIdx, spotIdx, phaseIdx, dateStr) {
+  const daily = dailyTide(dateStr);
+  if (save.daily && save.daily.date === dateStr) return { ok: false, reason: 'done', daily };
+  if (spIdx !== daily.sp || spotIdx !== daily.spot || phaseIdx !== daily.phase)
+    return { ok: false, reason: 'miss', daily };
+  save.daily = { date: dateStr };
+  save.coins += daily.bonus;
+  if (!save.stats) save.stats = {};
+  save.stats.daily = (save.stats.daily || 0) + 1;
+  return { ok: true, bonus: daily.bonus, daily };
+}
+
 // Orders rotate deterministically: three active, completing one deals the next.
 export function orderAt(n) { return ORDERS[((n % ORDERS.length) + ORDERS.length) % ORDERS.length]; }
 
-// ---- economy + input guards (pure, so double-clicks are testable) -----------
+// ---- economy + input guards (pure, so double-clicks are testable) ---
 // Buy once: a second buy of owned gear equips it and never charges again.
 export function buyGear(save, gearId) {
   const g = GEAR.find(x => x.id === gearId);

@@ -1,4 +1,4 @@
-// TIDEBELL content data: 8 spots, 48 species, 12 gear, 24 orders, 4 phases,
+// TIDEBELL content data: 8 spots, 48 species, 12 gear, 24 orders, 24 medals, 4 phases,
 // 8 spot currents, 4 size grades (sim.js).
 // Every number the title and README quote comes from these tables.
 
@@ -148,6 +148,37 @@ export const FORM = {
   'Pale Mullet': 'round', 'Origami Koi': 'finned',
 };
 export const formOf = (sp) => FORM[sp.name] || sp.shape;
+
+// 24 medals: long-tail goals, each a real tracked counter (sim.js medalValue).
+// stat names the counter, target the honest threshold; progress is capped
+// for display and awarding is idempotent, so no medal can unlock twice.
+const M = (id, name, desc, icon, stat, target) => ({ id, name, desc, icon, stat, target });
+export const MEDALS = [
+  M('first', 'First Catch', 'Land your first fish', 'fish', 'caught', 1),
+  M('legendary', 'Legendary!', 'Catch a legendary fish', 'star', 'legendary', 1),
+  M('trophy5', 'Trophy x5', 'Land 5 TROPHY grades', 'crown', 'trophy', 5),
+  M('journal12', 'Journal 12', 'Stamp 12 species', 'book', 'journal', 12),
+  M('journal24', 'Journal 24', 'Stamp 24 species', 'book', 'journal', 24),
+  M('journal36', 'Journal 36', 'Stamp 36 species', 'book', 'journal', 36),
+  M('journal48', 'Full Journal', 'Stamp all 48 species', 'book', 'journal', 48),
+  M('combo5', 'Combo x5', 'Reach a x5 combo', 'bolt', 'combo', 5),
+  M('golden1000', 'Golden 1000', 'Score 1000 in Golden Hour', 'clock', 'golden', 1000),
+  M('shy10', 'Shy Whisperer', 'Catch 10 shy fish', 'eye', 'shy', 10),
+  M('night20', 'Night Owl', 'Catch 20 fish at Night', 'moon', 'night', 20),
+  M('strong10', 'Current Rider', '10 catches in strong current', 'bolt', 'strong', 10),
+  M('orders10', 'Order Master', 'Complete 10 harbor orders', 'list', 'orders', 10),
+  M('sold5000', 'Merchant', 'Sell 5000 coins of fish', 'coin', 'sold', 5000),
+  M('perfect10', 'Perfect x10', 'Land 10 perfect hooks', 'check', 'perfect', 10),
+  M('feint1', 'Feint Reader', 'Land a fish after a feint', 'eye', 'feint', 1),
+  M('spots8', 'All Waters', 'Visit all 8 spots', 'sunrise', 'spots', 8),
+  M('caught100', 'Century', 'Catch 100 fish in total', 'fish', 'caught', 100),
+  M('rare15', 'Rare Hunter', 'Catch 15 rare fish', 'star', 'rare', 15),
+  M('bold15', 'Bold Tamer', 'Catch 15 bold fish', 'bolt', 'bold', 15),
+  M('phases4', 'Four Phases', 'Catch fish in all 4 phases', 'sun', 'phases', 4),
+  M('gear12', 'Gear Collector', 'Own all 12 gear items', 'bag', 'gear', 12),
+  M('goldenFish10', 'Golden Catcher', 'Catch 10 Golden Hour fish', 'clock', 'goldenFish', 10),
+  M('daily5', 'Tide Devotee', 'Finish 5 Daily Tides', 'bell', 'daily', 5),
+];
 
 export const BEHAVIOR = {
   curious: { icon: 'heart', label: 'Curious: turns to the bell' },

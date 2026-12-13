@@ -1,7 +1,7 @@
 // All Canvas 2D drawing: sky/water per spot+phase, procedural fish, the boat and
 // angler, line physics curve, sonar rings, HUD chips and overlay panels.
-import { SPOTS, SPECIES, PHASES, GEAR, RARITY, BEHAVIOR, TIPS, formOf } from './data.js';
-import { currentAt, tideForecast, gradeOf, GRADES } from './sim.js';
+import { SPOTS, SPECIES, PHASES, GEAR, RARITY, BEHAVIOR, TIPS, MEDALS, formOf } from './data.js';
+import { currentAt, tideForecast, gradeOf, GRADES, medalProgress } from './sim.js';
 
 export const W = 1280, H = 720, SURFACE = 196, BED = 664;
 export const ROD_TIP = { x: 272, y: 118 };
@@ -34,7 +34,7 @@ function grad(ctx, y0, y1, stops) {
   return g;
 }
 
-// ---- small vector icons (non-color signals everywhere) ----------------------
+// ---- small vector icons (non-color signals everywhere) ---
 export function icon(ctx, kind, x, y, s, color) {
   ctx.save(); ctx.translate(x, y); ctx.scale(s / 24, s / 24);
   ctx.fillStyle = color; ctx.strokeStyle = color; ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -65,7 +65,7 @@ export function icon(ctx, kind, x, y, s, color) {
   ctx.restore();
 }
 
-// ---- fish -------------------------------------------------------------------
+// ---- fish ---
 // One body plan per form (data.js FORM): ray wings, eel ribbon, angler lure,
 // dragon whiskers + crest, bell flank-mark, shark/pike/catfish/sturgeon cues,
 // saint halo, crown spikes. Legendaries must read at thumbnail size.
@@ -93,9 +93,9 @@ export function drawFish(ctx, sp, x, y, scale, dir, t, reveal, opts = {}) {
     tail.quadraticCurveTo(-L * 0.70, -Hh * 0.05 + tailSwing, -L * 0.44, Hh * 0.08);
     tail.closePath();
   } else if (form === 'eel') {
-    const seg = 9, wave = (u) => Math.sin(u * 5.2 - t * beat * 0.85 + (opts.phase || 0)) * Hh * 0.55 * (opts.wiggle ?? 1) * (0.25 + u);
-    for (let i = 0; i <= seg; i++) { const u = i / seg, px = L * (0.5 - u), py = wave(u) - Hh * 0.5 * (1 - u * 0.72); i ? body.lineTo(px, py) : body.moveTo(px, py); }
-    for (let i = seg; i >= 0; i--) { const u = i / seg; body.lineTo(L * (0.5 - u), wave(u) + Hh * 0.5 * (1 - u * 0.72)); }
+    const seg = 14, wave = (u) => Math.sin(u * 4.6 - t * beat * 0.85 + (opts.phase || 0)) * Hh * (0.30 + 0.34 * u) * (0.45 + 0.55 * (opts.wiggle ?? 1));
+    for (let i = 0; i <= seg; i++) { const u = i / seg, px = L * (0.5 - u), py = wave(u) - Hh * (0.42 - 0.24 * u); i ? body.lineTo(px, py) : body.moveTo(px, py); }
+    for (let i = seg; i >= 0; i--) { const u = i / seg; body.lineTo(L * (0.5 - u), wave(u) + Hh * (0.42 - 0.24 * u)); }
     body.closePath();
   } else {
     const nose = form === 'pike' ? L * 0.58 : L * 0.5;
@@ -301,7 +301,7 @@ export function drawFish(ctx, sp, x, y, scale, dir, t, reveal, opts = {}) {
   ctx.restore();
 }
 
-// ---- scenery ----------------------------------------------------------------
+// ---- scenery ---
 function scenery(ctx, G) {
   const spot = SPOTS[G.save.spot], phase = PHASES[G.save.phase], t = G.time;
   ctx.fillStyle = grad(ctx, 0, SURFACE, phase.sky); ctx.fillRect(0, 0, W, SURFACE);
@@ -618,7 +618,7 @@ function drawSpotProps(ctx, G, spot) {
   ctx.restore();
 }
 
-// ---- boat + angler ------------------------------------------------------------
+// ---- boat + angler ---
 // Seated angler with torso, bent legs, both arms on the rod, hat and scarf;
 // planked hull with rim, bow lantern and its reflection on the water.
 function boat(ctx, G) {
@@ -783,7 +783,7 @@ function bellLure(ctx, x, y, t, glow = 1) {
   ctx.restore();
 }
 
-// ---- main scene ---------------------------------------------------------------
+// ---- main scene ---
 export function render(ctx, G) {
   G.buttons = [];
   ctx.clearRect(0, 0, W, H);
@@ -940,9 +940,10 @@ export function render(ctx, G) {
   if (G.panel) drawPanel(ctx, G);
   if (G.toast) {
     ctx.font = `700 19px ${FONT}`;
-    const tw = Math.max(500, ctx.measureText(G.toast.text).width + 48);
-    chip(ctx, W / 2 - tw / 2, H - 104, tw, 46, 'rgba(8,24,38,0.92)');
-    text(ctx, G.toast.text, W / 2, H - 80, 19, '#ffe9a8', 'center', 700);
+    const tw = Math.min(W - 32, Math.max(500, ctx.measureText(G.toast.text).width + 48));
+    const ty = (G.panel || G.mode === 'duel' || G.mode === 'bite') ? 70 : H - 118;
+    chip(ctx, W / 2 - tw / 2, ty, tw, 44, 'rgba(8,24,38,0.94)');
+    text(ctx, G.toast.text, W / 2, ty + 23, 19, '#ffe9a8', 'center', 700);
   }
   if (G.mode === 'caught') catchCard(ctx, G);
   if (G.mode === 'title') titleScreen(ctx, G);
@@ -1005,10 +1006,10 @@ function hud(ctx, G) {
   icon(ctx, 'bell', 36, H - 33, 19, '#ffd94a');
   text(ctx, 'T I D E B E L L', 54, H - 32, 15, '#ffe9a8', 'left', 900);
   // right rail buttons
-  const rail = [['shop', 'bag', 'Shop'], ['journal', 'book', 'Journal'], ['orders', 'list', 'Orders'], ['ledger', 'coin', `Ledger ${G.save.ledger.length}`]];
+  const rail = [['shop', 'bag', 'Shop'], ['journal', 'book', 'Journal'], ['orders', 'list', 'Orders'], ['medals', 'star', `Medals ${G.save.medals.length}/24`], ['ledger', 'coin', `Ledger ${G.save.ledger.length}`]];
   const railFill = 'rgba(8,24,38,0.58)';
   rail.forEach(([action, ic, label], i) => button(ctx, G, W - 142, 82 + i * 44, 128, 37, action, label, { icon: ic, size: 14.5, fill: railFill }));
-  button(ctx, G, W - 142, 82 + 4 * 44, 128, 37, 'golden', G.golden ? 'End Golden' : 'Golden Hour', { icon: 'clock', size: 13.5, fill: 'rgba(92,58,6,0.82)' });
+  button(ctx, G, W - 142, 82 + 5 * 44, 128, 37, 'golden', G.golden ? 'End Golden' : 'Golden Hour', { icon: 'clock', size: 13.5, fill: 'rgba(92,58,6,0.82)' });
   // contextual hint (bottom left)
   const hints = {
     aim: 'Move to aim · Click / Space to cast the bell',
@@ -1019,7 +1020,7 @@ function hud(ctx, G) {
     caught: 'Click / Space to keep fishing',
     title: '',
   };
-  if (hints[G.mode] && !G.panel && !G.paused) {
+  if (hints[G.mode] && !G.panel && !G.paused && !G.toast) {
     ctx.font = `700 17px ${FONT}`;
     const wdt = ctx.measureText(hints[G.mode]).width + 36;
     chip(ctx, W / 2 - wdt / 2, 76, wdt, 40);
@@ -1111,13 +1112,22 @@ function catchCard(ctx, G) {
   button(ctx, G, W / 2 - 110, y + h + 16, 220, 46, 'continue', 'Keep fishing', { icon: 'fish' });
 }
 
-// ---- panels -------------------------------------------------------------------
+function dailyChip(ctx, G, x, y, w) {
+  const d = G.daily; if (!d) return;
+  const done = G.save.daily.date === d.date;
+  chip(ctx, x, y, w, 36, done ? 'rgba(22,58,40,0.92)' : 'rgba(92,58,6,0.88)');
+  icon(ctx, done ? 'check' : 'bell', x + 24, y + 18, 19, '#ffd94a');
+  text(ctx, `Daily Tide: catch a ${SPECIES[d.sp].name} - ${SPOTS[d.spot].short}, ${PHASES[d.phase].name} - +${d.bonus}c${done ? ' - done today' : ''}`,
+    x + 44, y + 19, 15.5, '#ffe9a8', 'left', 800);
+}
+
+// ---- panels ---
 function drawPanel(ctx, G) {
   const x = 190, y = 92, w = 900, h = 536;
   ctx.fillStyle = 'rgba(4,14,24,0.55)'; ctx.fillRect(0, 0, W, H);
   chip(ctx, x, y, w, h, 'rgba(10,28,44,0.97)');
-  const tabs = [['shop', 'Shop'], ['journal', 'Journal'], ['orders', 'Orders'], ['ledger', 'Ledger'], ['help', 'Help']];
-  tabs.forEach(([id, label], i) => button(ctx, G, x + 24 + i * 138, y + 18, 126, 42, `tab:${id}`, label,
+  const tabs = [['shop', 'Shop'], ['journal', 'Journal'], ['orders', 'Orders'], ['medals', 'Medals'], ['ledger', 'Ledger'], ['help', 'Help']];
+  tabs.forEach(([id, label], i) => button(ctx, G, x + 24 + i * 116, y + 18, 108, 42, `tab:${id}`, label,
     { fill: G.panel === id ? 'rgba(146,96,20,0.95)' : undefined }));
   button(ctx, G, x + w - 76, y + 18, 52, 42, 'close-panel', 'X', { size: 18 });
   icon(ctx, 'coin', x + w - 166, y + 39, 22, '#ffd94a');
@@ -1125,6 +1135,7 @@ function drawPanel(ctx, G) {
   if (G.panel === 'shop') panelShop(ctx, G, x, y, w);
   else if (G.panel === 'journal') panelJournal(ctx, G, x, y, w);
   else if (G.panel === 'orders') panelOrders(ctx, G, x, y, w);
+  else if (G.panel === 'medals') panelMedals(ctx, G, x, y, w);
   else if (G.panel === 'ledger') panelLedger(ctx, G, x, y, w);
   else if (G.panel === 'help') panelHelp(ctx, G, x, y, w);
 }
@@ -1156,7 +1167,8 @@ function panelJournal(ctx, G, x, y, w) {
     const cx = x + 20 + col * 107, cy = y + 114 + row * 68;
     const rec = G.save.journal[i];
     chip(ctx, cx, cy, 99, 62, rec ? 'rgba(16,48,66,0.92)' : 'rgba(10,26,40,0.85)');
-    drawFish(ctx, sp, cx + 49, cy + 20, Math.min(0.66, 70 / sp.size), 1, 0, rec ? 1 : 0,
+    const tall = ['crown', 'saint', 'angler', 'dragon', 'shark'].includes(formOf(sp));
+    drawFish(ctx, sp, cx + 49, cy + (tall ? 24 : 20), Math.min(0.66, (tall ? 58 : 70) / sp.size), 1, 0, rec ? 1 : 0,
       { wiggle: 0, silhouette: !rec });
     if (rec) {
       text(ctx, sp.name, cx + 49, cy + 41, sp.name.length > 15 ? 9.5 : 11, '#fff', 'center', 700);
@@ -1185,21 +1197,40 @@ function panelOrders(ctx, G, x, y, w) {
     });
     text(ctx, `Next: ${fc.nextName}, ${fc.trend}`, x + w - 44, ty + 21, 14.5, '#a8e8ff', 'right', 800);
   }
+  dailyChip(ctx, G, x + 28, y + 154, w - 56);
   G.save.orders.forEach((o, i) => {
-    const sp = SPECIES[o.sp], cy = y + 160 + i * 112;
-    chip(ctx, x + 28, cy, w - 56, 100, 'rgba(16,44,66,0.92)');
-    drawFish(ctx, sp, x + 130, cy + 50, Math.min(1.5, 170 / sp.size), 1, G.time, 1, { wiggle: 0.5 });
-    text(ctx, `Catch ${o.count} x ${sp.name}`, x + 250, cy + 32, 24, '#fff', 'left', 800);
-    text(ctx, `${SPOTS[sp.spot].name}  ·  active: ${sp.phases.map(p => PHASES[p].name).join(' / ')}  ·  ${BEHAVIOR[sp.behavior].label}`, x + 250, cy + 60, 16, '#a8c8dc');
-    for (let k = 0; k < o.count; k++) icon(ctx, k < o.got ? 'check' : 'fish', x + 264 + k * 34, cy + 84, 20, k < o.got ? '#7ae89a' : '#5a7a90');
-    icon(ctx, 'coin', x + w - 190, cy + 34, 24, '#ffd94a');
-    text(ctx, `+${o.bonus} bonus`, x + w - 168, cy + 35, 22, '#ffe9a8', 'left', 800);
+    const sp = SPECIES[o.sp], cy = y + 198 + i * 90;
+    chip(ctx, x + 28, cy, w - 56, 82, 'rgba(16,44,66,0.92)');
+    drawFish(ctx, sp, x + 130, cy + 41, Math.min(1.5, 170 / sp.size), 1, G.time, 1, { wiggle: 0.5 });
+    text(ctx, `Catch ${o.count} x ${sp.name}`, x + 250, cy + 27, 24, '#fff', 'left', 800);
+    text(ctx, `${SPOTS[sp.spot].name}  ·  active: ${sp.phases.map(p => PHASES[p].name).join(' / ')}  ·  ${BEHAVIOR[sp.behavior].label}`, x + 250, cy + 52, 16, '#a8c8dc');
+    for (let k = 0; k < o.count; k++) icon(ctx, k < o.got ? 'check' : 'fish', x + 264 + k * 34, cy + 70, 20, k < o.got ? '#7ae89a' : '#5a7a90');
+    icon(ctx, 'coin', x + w - 190, cy + 28, 24, '#ffd94a');
+    text(ctx, `+${o.bonus} bonus`, x + w - 168, cy + 29, 22, '#ffe9a8', 'left', 800);
   });
   // rotating targeting tip: nudge the reads passive play misses
   const tip = TIPS[Math.floor(G.time / 5) % TIPS.length];
   chip(ctx, x + 28, y + 492, w - 56, 34, 'rgba(12,36,56,0.92)');
   icon(ctx, 'bell', x + 52, y + 509, 18, '#ffd94a');
   text(ctx, `Tip: ${tip}`, x + 72, y + 510, 15.5, '#eaf6ff', 'left', 700);
+}
+
+function panelMedals(ctx, G, x, y, w) {
+  text(ctx, `Medals: ${G.save.medals.length} of 24 earned. Locked medals show live progress.`, x + 28, y + 92, 17, '#bcd8ea');
+  MEDALS.forEach((m, i) => {
+    const cx = x + 20 + (i % 4) * 214, cy = y + 112 + Math.floor(i / 4) * 68;
+    const p = medalProgress(G.save, m), on = G.save.medals.includes(m.id);
+    chip(ctx, cx, cy, 206, 60, on ? 'rgba(70,52,16,0.95)' : 'rgba(12,32,50,0.9)');
+    icon(ctx, m.icon, cx + 22, cy + 20, 20, on ? '#ffd94a' : '#7a94a8');
+    text(ctx, m.name, cx + 40, cy + 20, 14.5, on ? '#fff' : '#c4d8e6', 'left', 800);
+    icon(ctx, on ? 'check' : 'lock', cx + 188, cy + 20, 15, on ? '#7ae89a' : '#7a94a8');
+    text(ctx, m.desc, cx + 14, cy + 38, 11.5, '#a8c8dc');
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    ctx.beginPath(); ctx.roundRect(cx + 14, cy + 48, 128, 7, 4); ctx.fill();
+    ctx.fillStyle = on ? '#ffd94a' : '#7ae8ff';
+    ctx.beginPath(); ctx.roundRect(cx + 14, cy + 48, 128 * p.value / p.target, 7, 4); ctx.fill();
+    text(ctx, `${p.value}/${p.target}`, cx + 192, cy + 52, 11.5, '#ffe9a8', 'right', 800);
+  });
 }
 
 function panelLedger(ctx, G, x, y, w) {
@@ -1247,12 +1278,13 @@ function panelHelp(ctx, G, x, y, w) {
     ['', 'and the fish: steer against it. Heavy bells and rich bait counter drift.'],
     ['Grades', 'Every catch grades S / M / L / TROPHY by weight. Trophy pays +35% and'],
     ['', 'crowns the journal. The tide chart forecasts the next phase current.'],
+    ['Medals', '24 medals track the long game; the Daily Tide pays once a day.'],
     ['Keys', '1-8 spots · Space ring/hook/reel · Tab + Enter buttons · M mute'],
     ['', 'Esc pause/close · H help · Arrows aim and steer the bell'],
   ];
   lines.forEach(([k, v], i) => {
-    text(ctx, k, x + 40, y + 112 + i * 26.5, 16.5, '#ffd97a', 'left', 800);
-    text(ctx, v, x + 150, y + 112 + i * 26.5, 16.5, '#eaf6ff');
+    text(ctx, k, x + 40, y + 110 + i * 25.2, 16.5, '#ffd97a', 'left', 800);
+    text(ctx, v, x + 150, y + 110 + i * 25.2, 16.5, '#eaf6ff');
   });
 }
 
@@ -1260,17 +1292,18 @@ function titleScreen(ctx, G) {
   ctx.fillStyle = 'rgba(4,14,24,0.38)'; ctx.fillRect(0, 0, W, H);
   text(ctx, 'TIDEBELL', W / 2, 128, 92, '#fff', 'center', 900);
   text(ctx, 'Ring the deep. Read the surge.', W / 2, 182, 26, '#ffe9a8', 'center', 700);
-  chip(ctx, W / 2 - 450, 216, 900, 52, 'rgba(8,24,38,0.85)');
-  text(ctx, '48 species = 8 spots x 6  ·  8 currents  ·  4 size grades  ·  12 gear  ·  24 orders', W / 2, 243, 20, '#eaf6ff', 'center', 800);
-  button(ctx, G, W / 2 - 130, 300, 260, 58, 'play', 'Start fishing', { icon: 'bell', size: 21, fill: 'rgba(146,96,20,0.96)' });
-  text(ctx, 'Click / Space: cast + ring + hook · Hold: reel · M mute · H help', W / 2, 392, 16, 'rgba(255,255,255,0.85)', 'center', 600);
+  chip(ctx, W / 2 - 470, 212, 940, 50, 'rgba(8,24,38,0.85)');
+  text(ctx, '48 species = 8 spots x 6  ·  8 currents  ·  4 grades  ·  12 gear  ·  24 orders  ·  24 medals', W / 2, 238, 19, '#eaf6ff', 'center', 800);
+  dailyChip(ctx, G, W / 2 - 320, 272, 640);
+  button(ctx, G, W / 2 - 130, 324, 260, 58, 'play', 'Start fishing', { icon: 'bell', size: 21, fill: 'rgba(146,96,20,0.96)' });
+  text(ctx, 'Click / Space: cast + ring + hook · Hold: reel · M mute · H help', W / 2, 410, 16, 'rgba(255,255,255,0.85)', 'center', 600);
   { // rotating targeting tip, one read at a time
     const tip = TIPS[Math.floor(G.time / 4.5) % TIPS.length];
     ctx.font = `700 16px ${FONT}`;
     const tw = ctx.measureText(tip).width + 64;
-    chip(ctx, W / 2 - tw / 2, 424, tw, 40, 'rgba(8,24,38,0.85)');
-    icon(ctx, 'bell', W / 2 - tw / 2 + 26, 444, 19, '#ffd94a');
-    text(ctx, tip, W / 2 + 14, 445, 16, '#ffe9a8', 'center', 700);
+    chip(ctx, W / 2 - tw / 2, 436, tw, 40, 'rgba(8,24,38,0.85)');
+    icon(ctx, 'bell', W / 2 - tw / 2 + 26, 456, 19, '#ffd94a');
+    text(ctx, tip, W / 2 + 14, 457, 16, '#ffe9a8', 'center', 700);
   }
 }
 

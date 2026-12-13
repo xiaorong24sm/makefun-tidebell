@@ -1,7 +1,7 @@
 // Save shape + localStorage persistence. Pure (de)serialization so tests can round-trip it.
 // deserialize() hardens every field: a corrupt or hand-edited save can never put
 // the game into an out-of-range spot/phase or resurrect phantom fish and gear.
-import { GEAR, SPECIES } from './data.js';
+import { GEAR, SPECIES, MEDALS } from './data.js';
 import { gradeOf } from './sim.js';
 
 export const SAVE_KEY = 'tidebell-save-v1';
@@ -17,6 +17,11 @@ export function freshSave() {
     orderCursor: 0,         // next order to deal
     orders: [],             // active: { sp, count, bonus, got }
     totalCaught: 0, bestGolden: 0, muted: false, volume: 0.8,
+    medals: [],             // unlocked medal ids (data.js MEDALS)
+    daily: { date: '' },    // Daily Tide last claimed, local YYYY-MM-DD
+    stats: { legendary: 0, trophy: 0, shy: 0, bold: 0, rare: 0, night: 0, strong: 0,
+      orders: 0, sold: 0, perfect: 0, feint: 0, combo: 1, goldenFish: 0, daily: 0,
+      visited: [0], phases: [] },
   };
 }
 
@@ -75,6 +80,31 @@ export function deserialize(text) {
         const grade = ['S', 'M', 'L', 'TROPHY'].includes(c.grade) ? c.grade : gradeOf(SPECIES[sp], kg).id;
         return { sp, kg, value: intIn(c.value, 1, 1e7, 1), grade }; })
       .slice(-60) : [];
+    const medalIds = new Set(MEDALS.map(m => m.id));
+    out.medals = Array.isArray(raw.medals) ? [...new Set(raw.medals.filter(id => medalIds.has(id)))] : [];
+    out.daily = { date: raw.daily && /^\d{4}-\d{2}-\d{2}$/.test(raw.daily.date) ? raw.daily.date : '' };
+    { // medal counters: sanitize each; pre-medal saves derive what the journal
+      // proves (shy/bold/rare/legendary catch counts, spots unlocked = visited)
+      const rs = raw.stats && typeof raw.stats === 'object' && !Array.isArray(raw.stats) ? raw.stats : null;
+      const st = { ...base.stats };
+      for (const k of ['legendary', 'trophy', 'shy', 'bold', 'rare', 'night', 'strong', 'orders',
+        'sold', 'perfect', 'feint', 'goldenFish', 'daily']) st[k] = intIn(rs && rs[k], 0, 1e9, 0);
+      st.combo = intIn(rs && rs.combo, 1, 8, 1);
+      const uniqIn = (arr, hi) => [...new Set((Array.isArray(arr) ? arr : [])
+        .map(v => (Number.isInteger(+v) ? +v : -1)).filter(v => v >= 0 && v <= hi))];
+      st.visited = uniqIn(rs && rs.visited, 7);
+      out.unlocked.forEach((u, i) => { if (u && !st.visited.includes(i)) st.visited.push(i); });
+      if (!st.visited.includes(out.spot)) st.visited.push(out.spot);
+      st.phases = uniqIn(rs && rs.phases, 3);
+      if (!rs) for (const [k, v] of Object.entries(out.journal)) {
+        const sp = SPECIES[+k];
+        if (sp.behavior === 'shy') st.shy += v.count;
+        if (sp.behavior === 'bold') st.bold += v.count;
+        if (sp.rarity === 'rare') st.rare += v.count;
+        if (sp.rarity === 'legendary') st.legendary += v.count;
+      }
+      out.stats = st;
+    }
     out.orders = Array.isArray(raw.orders) ? raw.orders
       .filter(o => o && spOk(o.sp) && intIn(o.count, 0, 99, 0) > 0)
       .map(o => ({
