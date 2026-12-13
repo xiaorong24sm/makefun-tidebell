@@ -2,7 +2,7 @@ import { SPOTS, SPECIES, PHASES, GEAR, MEDALS } from './data.js';
 import { makeRng, rollWeight, catchValue, pickSpecies, newDuel, stepDuel, orderAt,
  buyGear, equipGear, sellLedger, unlockSpot, canOpenPanel, goldenExpired, nextFocus,
  gradeOf, currentAt, applyDrift, ringHits, canBite, ensureVariety,
- awardMedals, awardTales, collection, dailyTide, localDateStr, claimDaily, queueToast, ageToasts, fxMods, gearFx,
+ awardMedals, awardTales, collection, pinDaily, localDateStr, claimDaily, queueToast, ageToasts, fxMods, gearFx,
  revealRate, calmRadius, ringReaction, driftVx } from './sim.js';
 import { loadSave, storeSave, freshSave } from './save.js';
 import { AudioEngine } from './audio.js';
@@ -25,13 +25,13 @@ const G = {
  lure: { x: 820, y: 420 }, castAnim: null, ringCooldown: 0,
  hooked: { x: 820, y: 420 }, hookedFish: null, duel: null, biteT: 0, bitePerfect: false,
  lastCatch: null, combo: 1, golden: null, toast: null, toasts: [], flash: null,
- daily: dailyTide(localDateStr(), save0.unlocked), dailyT: 0,
- holding: false, ptrHold: false, keys: {}, reelClickT: 0, prevDuelState: 'calm', shot: !!SHOT,
+ daily: pinDaily(save0,localDateStr()), dailyT: 0,
+ holding: false, ptrHold: false, ptrs: new Set(), keys: {}, reelClickT: 0, prevDuelState: 'calm', shot: !!SHOT,
  focusIdx: -1, focusAction: null, focusVisible: false, inputLockT: 0, landT: 0, quietT: 9, ripples: [], leap: null, tideT: 0,
 };
 const save = G.save;
 audio.muted = save.muted; audio.volume = save.volume; audio.phase = save.phase;
-awardMedals(save); awardTales(save);
+awardMedals(save); awardTales(save); persist(); // pin + any migration awards
 const gearPower = (kind) => (GEAR.find(g => g.id === save.equipped[kind]) || { power: 1 }).power;
 const gFx = (kind) => gearFx(save.equipped[kind]);
 const DEPTH_Y = [302, 448, 590];
@@ -144,7 +144,9 @@ function endDuel(result) {
   if (grade.id === 'TROPHY') rec.trophy = true;
   save.journal[f.sp] = rec;
   save.ledger.push({ sp: f.sp, kg, value, grade: grade.id });
-  if (save.ledger.length > 60) save.ledger.shift();
+  if (save.ledger.length > 60) { const old = save.ledger.shift();
+   save.coins = min(1e9,save.coins + old.value); save.stats.sold += old.value;
+   toast(`Crate full: oldest fish auto-sold +${old.value}c. Sell soon!`,3.4); }
   G.landT = reduced ? 0.4 : 1; G.leap = { x: G.hooked.x, y: G.hooked.y, sp: f.sp, scale: f.scale }; ripple(210, 1.4);
   save.totalCaught++;
   if (G.bitePerfect) G.combo = min(8, G.combo + (fxMods(gFx('rod')).combo || 1));
@@ -176,7 +178,7 @@ function endDuel(result) {
   ensureOrders();
   {
    const today = localDateStr();
-   if (today !== G.daily.date) G.daily = dailyTide(today, save.unlocked);
+   if (today !== G.daily.date) { G.daily = pinDaily(save,today); persist(); }
    const claim = claimDaily(save, f.sp, save.spot, save.phase, today);
    if (claim.ok) { toast(`Daily Tide complete: +${claim.bonus} coins!`, 3.6); audio.coin(); }
   }
@@ -228,7 +230,7 @@ function setSpot(i) {
  if (i === save.spot && save.unlocked[i]) { G.panel = null; return; }
  const r = unlockSpot(save, i);
  if (!r.ok) { toast(`${SPOTS[i].name} needs ${SPOTS[i].unlock} coins. Sell your catch and finish orders.`); return; }
- if (r.reason === 'unlocked') { toast(`${SPOTS[i].name} unlocked!`); audio.coin(); G.daily = dailyTide(localDateStr(), save.unlocked); }
+ if (r.reason === 'unlocked') { toast(`${SPOTS[i].name} unlocked!`); audio.coin(); } // daily target stays pinned
  save.spot = i; G.mode = 'aim'; G.panel = null; G.holding = false; G.rings = []; G.inputLockT = 0.2;
  if (!save.stats.visited.includes(i)) save.stats.visited.push(i);
  checkMedals();
@@ -267,7 +269,8 @@ function doButton(action) {
    persist(); break;
   }
   case 'golden':
-   if (G.golden) endGolden();
+   if (G.panel && !G.golden) toast('Close the panel to start Golden Hour.');
+   else if (G.golden) endGolden();
    else { G.golden = { t: 90, score: 0, caught: 0 }; G.combo = 1; if (G.mode === 'title') { G.mode = 'aim'; spawnFish(); } toast('Golden Hour: 90 seconds. Perfect hooks raise your combo!'); }
    break;
  }
@@ -365,7 +368,7 @@ function update(dt) {
  }
  G.dailyT += dt;
  if (G.dailyT > 5 && G.mode !== 'duel' && G.mode !== 'bite') { G.dailyT = 0; const today = localDateStr();
-  if (today !== G.daily.date) { G.daily = dailyTide(today, save.unlocked);
+  if (today !== G.daily.date) { G.daily = pinDaily(save,today); persist();
    toast(`New Daily Tide: catch a ${SPECIES[G.daily.sp].name} at ${PHASES[G.daily.phase].name}.`, 4); } }
  if (G.flash) G.flash.a -= dt * 0.9;
  for (const p of G.particles) {
@@ -375,9 +378,10 @@ function update(dt) {
  for (const r of G.ripples) r.t += dt; G.ripples = G.ripples.filter(r => r.t < 1.1);
  G.inputLockT = max(0, G.inputLockT - dt);
  G.landT = max(0, G.landT - dt * 0.8);
+ if (G.golden && !G.paused && !G.shot) { G.golden.t = max(0,G.golden.t - dt);
+  if (goldenExpired(G.golden,G.mode)) endGolden(); } // panel time counts too
  if (G.shot || G.paused || G.panel) return;
  audio.musicTick(performance.now() / 1000);
- if (G.golden) { G.golden.t = max(0, G.golden.t - dt); if (goldenExpired(G.golden, G.mode)) endGolden(); }
  G.ringCooldown = max(0, G.ringCooldown - dt);
  G.tideT = max(0, G.tideT - dt);
  G.quietT += dt;
@@ -445,15 +449,19 @@ canvas.addEventListener('pointermove', (e) => {
  const p = toGame(e); G.mouse = p;
  if (G.mode === 'aim') G.aimPoint = { x: clamp(p.x, 380, 1110), y: clamp(p.y, 248, 622) };
 });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('pointerdown', (e) => {
+ if (e.button !== 0) return; // right/middle click never casts, buys or reels
  const p = toGame(e); G.mouse = p; G.focusVisible = false;
  const btn = [...G.buttons].reverse().find(b => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
  if (btn) { doButton(btn.action); return; }
- G.ptrHold = true; G.holding = !G.paused && !G.panel;
+ G.ptrs.add(e.pointerId); G.ptrHold = true; G.holding = !G.paused && !G.panel;
  if (G.mode !== 'duel') primaryAction();
 });
-const dropHold = () => { G.keys = {}; G.ptrHold = G.holding = false; };
-for (const ev of ['pointerup', 'pointercancel']) on(ev, () => { G.ptrHold = false; G.holding = !!G.keys.Space; });
+const dropHold = () => { G.keys = {}; G.ptrs.clear(); G.ptrHold = G.holding = false;
+ if (G.mode === 'duel' || G.mode === 'bite') G.paused = true; }; // blur pauses the fight
+for (const ev of ['pointerup', 'pointercancel']) on(ev, (e) => { G.ptrs.delete(e.pointerId);
+ G.ptrHold = G.ptrs.size > 0; G.holding = G.ptrHold || !!G.keys.Space; });
 on('blur', dropHold);
 document.addEventListener('visibilitychange', () => { if (document.hidden) dropHold(); });
 on('keydown', (e) => {
@@ -469,7 +477,9 @@ on('keydown', (e) => {
  else if (e.code === 'Space') { e.preventDefault(); G.holding = !G.paused && !G.panel; G.focusVisible = false; if (G.mode !== 'duel') primaryAction(); }
  else if (e.code === 'Escape') {
   if (G.panel) { G.panel = null; G.inputLockT = 0.22; }
-  else { G.paused = !G.paused; if (G.paused) G.holding = false; else G.holding = !!(G.keys.Space || G.ptrHold); }
+  else { G.paused = !G.paused; if (G.paused) G.holding = false;
+   else { G.holding = !!(G.keys.Space || G.ptrHold);
+    if (G.keys.Space && (G.mode === 'bite' || G.mode === 'caught')) primaryAction(); } }
  }
  else if (e.code === 'KeyM') toggleMute();
  else if (e.code === 'KeyH') {
@@ -477,7 +487,7 @@ on('keydown', (e) => {
   else if (!G.paused && canOpenPanel(G.mode)) { G.panel = 'help'; G.holding = false; }
   else toast('Land this fish first!');
  }
- else if (/^Digit[1-8]$/.test(e.code)) setSpot(+e.code.slice(5) - 1);
+ else if (/^(Digit|Numpad)[1-8]$/.test(e.code)) setSpot(+e.code.slice(-1) - 1);
  else if (e.code === 'Enter') {
   const btn = G.buttons.find(b => b.action === G.focusAction);
   if (btn && G.focusVisible) doButton(btn.action);
@@ -554,7 +564,7 @@ function stageShot(name) {
   G.rings.push({ x: 720, y: 460, r: 225, max: 330, hit: new Set() });
  }
  save.stats.visited = save.unlocked.map((u, i) => u ? i : -1).filter(i => i >= 0);
- G.daily = dailyTide(localDateStr(), save.unlocked);
+ G.daily = pinDaily(save,localDateStr());
  awardMedals(save); awardTales(save);
 }
 window.__tidebell = () => ({

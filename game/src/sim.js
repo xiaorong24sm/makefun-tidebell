@@ -230,6 +230,7 @@ export function localDateStr(d = new Date()) {
  const p = (n) => String(n).padStart(2,'0');
  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
+const DBONUS = { common: 120,fine: 200,rare: 350 };
 export function dailyTide(dateStr,unlocked) {
  let h = 2166136261;
  for (const ch of String(dateStr)) h = Math.imul(h ^ ch.charCodeAt(0),16777619);
@@ -241,16 +242,30 @@ export function dailyTide(dateStr,unlocked) {
   .filter(i => open.includes(SPECIES[i].spot) && SPECIES[i].rarity !== 'legendary');
  const sp = pool[rng.int(0,pool.length - 1)];
  const phases = SPECIES[sp].phases,phase = phases[rng.int(0,phases.length - 1)];
- const bonus = { common: 120,fine: 200,rare: 350 }[SPECIES[sp].rarity];
+ const bonus = DBONUS[SPECIES[sp].rarity];
  return { date: String(dateStr),sp,spot: SPECIES[sp].spot,phase,bonus };
 }
-export function claimDaily(save,spIdx,spotIdx,phaseIdx,dateStr) {
+// The day's target is pinned on first sight: unlocking a spot later that
+// day must not move the advertised fish (or relabel a done chip).
+export function pinDaily(save,dateStr) {
+ const p = save && save.daily && save.daily.pin;
+ if (typeof p === 'string') { const [d,sp,ph] = p.split(':');
+  if (d === dateStr && SPECIES[+sp] && SPECIES[+sp].rarity !== 'legendary'
+   && SPECIES[+sp].phases.includes(+ph))
+   return { date: dateStr,sp: +sp,spot: SPECIES[+sp].spot,phase: +ph,
+    bonus: DBONUS[SPECIES[+sp].rarity] }; }
  const daily = dailyTide(dateStr,save && save.unlocked);
+ if (save) { save.daily = save.daily || { date: '' };
+  save.daily.pin = `${dateStr}:${daily.sp}:${daily.phase}`; }
+ return daily;
+}
+export function claimDaily(save,spIdx,spotIdx,phaseIdx,dateStr) {
+ const daily = pinDaily(save,dateStr);
  if (!save) return { ok: false,reason: 'miss',daily };
  if (save.daily && save.daily.date === dateStr) return { ok: false,reason: 'done',daily };
  if (spIdx !== daily.sp || spotIdx !== daily.spot || phaseIdx !== daily.phase)
   return { ok: false,reason: 'miss',daily };
- save.daily = { date: dateStr };
+ save.daily.date = dateStr; // keep the pin: chip keeps naming the caught fish
  save.coins = min(1e9,(save.coins || 0) + daily.bonus);
  if (!save.stats) save.stats = {};
  save.stats.daily = (save.stats.daily || 0) + 1;
@@ -272,7 +287,7 @@ export function equipGear(save,gearId) {
 }
 export function sellLedger(save) {
  const total = save.ledger.reduce((a,c) => a + (c.value > 0 ? c.value : 0),0);
- if (!save.ledger.length || total <= 0) { save.ledger = []; return { ok: false,reason: 'empty',total: 0 }; }
+ if (!save.ledger.length || total <= 0) return { ok: false,reason: 'empty',total: 0 };
  save.coins = min(1e9,(save.coins || 0) + total); save.ledger = [];
  return { ok: true,reason: 'sold',total };
 }
@@ -284,7 +299,7 @@ export function unlockSpot(save,i) {
  save.coins -= spot.unlock; save.unlocked[i] = true;
  return { ok: true,reason: 'unlocked',spot };
 }
-export const canOpenPanel = (mode) => mode !== 'duel' && mode !== 'bite';
+export const canOpenPanel = (mode) => mode !== 'duel' && mode !== 'bite' && mode !== 'cast';
 export const goldenExpired = (golden,mode) =>
  !!golden && golden.t <= 0 && mode !== 'duel' && mode !== 'bite' && mode !== 'caught';
 export function nextFocus(idx,len,dir) {
