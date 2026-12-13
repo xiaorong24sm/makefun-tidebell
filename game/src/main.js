@@ -2,7 +2,8 @@
 // State machine + input + update loop. Drawing lives in render.js, rules in sim.js.
 import { SPOTS, SPECIES, PHASES, GEAR } from './data.js';
 import { makeRng, rollWeight, catchValue, pickSpecies, newDuel, stepDuel, orderAt,
-  buyGear, equipGear, sellLedger, unlockSpot, canOpenPanel, goldenExpired, nextFocus } from './sim.js';
+  buyGear, equipGear, sellLedger, unlockSpot, canOpenPanel, goldenExpired, nextFocus,
+  gradeOf, currentAt, applyDrift, ringHits, canBite } from './sim.js';
 import { loadSave, storeSave, freshSave } from './save.js';
 import { AudioEngine } from './audio.js';
 import { render, W, H, SURFACE } from './render.js';
@@ -26,7 +27,7 @@ const G = {
   hooked: { x: 820, y: 420 }, hookedFish: null, duel: null, biteT: 0, bitePerfect: false,
   lastCatch: null, combo: 1, golden: null, toast: null, flash: null,
   holding: false, keys: {}, reelClickT: 0, prevDuelState: 'calm', shot: !!SHOT,
-  focusIdx: -1, focusAction: null, focusVisible: false, inputLockT: 0,
+  focusIdx: -1, focusAction: null, focusVisible: false, inputLockT: 0, landT: 0,
 };
 audio.muted = G.save.muted; audio.volume = G.save.volume; audio.phase = G.save.phase;
 
@@ -48,7 +49,7 @@ function spawnFish() {
       sp: spIdx, x: rng.range(380, 1100), y: DEPTH_Y[sp.depth] + rng.range(-52, 52),
       dir: rng() < 0.5 ? -1 : 1, speed: rng.range(14, 34) * (sp.behavior === 'lazy' ? 0.55 : 1),
       scale: rng.range(0.85, 1.2), phase: rng.range(0, 6.28), reveal: 0, reactT: 0,
-      state: 'swim', interest: 0, nibbleT: 0, wanderT: rng.range(2, 6),
+      state: 'swim', interest: 0, nibbleT: 0, wanderT: rng.range(2, 6), bank: 0, vx: 0, vy: 0,
     });
   }
 }
@@ -113,7 +114,7 @@ function hook() {
   G.bitePerfect = G.biteT < 0.35;
   const sp = SPECIES[G.hookedFish.sp];
   const startDist = clamp((G.hooked.x - 300) / 900, 0.38, 1);
-  G.duel = newDuel(sp, gearPower('rod'), startDist);
+  G.duel = newDuel(sp, gearPower('rod'), startDist, currentAt(G.save.spot, G.save.phase, gearPower('bell'), gearPower('bait')).vx);
   G.prevDuelState = 'calm';
   G.mode = 'duel';
   audio.hook(G.bitePerfect);
@@ -124,11 +125,14 @@ function endDuel(result) {
   const f = G.hookedFish, sp = SPECIES[f.sp];
   audio.creak(0, false);
   if (result === 'landed') {
-    const kg = rollWeight(sp, rng), value = catchValue(sp, kg);
+    const kg = rollWeight(sp, rng), value = catchValue(sp, kg), grade = gradeOf(sp, kg);
     const isNew = !G.save.journal[f.sp];
-    const rec = G.save.journal[f.sp] || { count: 0, bestKg: 0 };
-    rec.count++; rec.bestKg = Math.max(rec.bestKg, kg); G.save.journal[f.sp] = rec;
-    G.save.ledger.push({ sp: f.sp, kg, value });
+    const rec = G.save.journal[f.sp] || { count: 0, bestKg: 0, trophy: false };
+    rec.count++; rec.bestKg = Math.max(rec.bestKg, kg);
+    if (grade.id === 'TROPHY') rec.trophy = true;
+    G.save.journal[f.sp] = rec;
+    G.save.ledger.push({ sp: f.sp, kg, value, grade: grade.id });
+    G.landT = 1; // boat pitch/roll as the catch lands in the crate
     G.save.totalCaught++;
     if (G.bitePerfect) G.combo = Math.min(8, G.combo + 1);
     if (G.golden) { G.golden.score += value * G.combo; G.golden.caught++; }
@@ -140,7 +144,7 @@ function endDuel(result) {
     }
     G.save.orders = G.save.orders.filter(o => o.got < o.count);
     ensureOrders();
-    G.lastCatch = { sp: f.sp, kg, value, isNew, perfect: G.bitePerfect };
+    G.lastCatch = { sp: f.sp, kg, value, isNew, perfect: G.bitePerfect, grade: grade.id };
     G.mode = 'caught';
     audio.fanfare(sp.rarity === 'legendary');
     // landing arc: droplets stream from the fish to the crate, then a thump splash
@@ -153,7 +157,7 @@ function endDuel(result) {
       });
     }
     splash(76, SURFACE - 34, 22, '#ffe9a8', 80); splash(210, SURFACE, 18);
-    say(`Caught a ${sp.name}, ${kg.toFixed(2)} kilograms, worth ${value} coins.`);
+    say(`Caught a ${grade.name} grade ${sp.name}, ${kg.toFixed(2)} kilograms, worth ${value} coins.`);
   } else {
     const msgs = { snapped: 'The line snapped! Release through surges.', slipped: 'Slack line - the hook slipped free.', escaped: 'It ran to deep water and shook the bell.' };
     toast(msgs[result] || 'It got away.');
@@ -182,6 +186,8 @@ function primaryAction() {
 
 function setSpot(i) {
   if (!canOpenPanel(G.mode)) { toast('Land this fish first!'); return; }
+  if (G.inputLockT > 0) return; // rapid spot switching: one travel per beat
+  if (i === G.save.spot && G.save.unlocked[i]) { G.panel = null; return; }
   const r = unlockSpot(G.save, i);
   if (!r.ok) { toast(`${SPOTS[i].name} needs ${SPOTS[i].unlock} coins. Sell your catch and finish orders.`); return; }
   if (r.reason === 'unlocked') { toast(`${SPOTS[i].name} unlocked!`); audio.coin(); }
@@ -244,6 +250,7 @@ function toggleMute() {
 // ---- update -------------------------------------------------------------------
 function updateFish(dt) {
   const bait = gearPower('bait');
+  const cur = currentAt(G.save.spot, G.save.phase, gearPower('bell'), bait);
   for (const f of G.fish) {
     if (f.state === 'hooked') continue;
     const sp = SPECIES[f.sp];
@@ -253,30 +260,33 @@ function updateFish(dt) {
     if (G.mode === 'lure' && f.state === 'swim' && dist < 150 * bait && (sp.behavior === 'curious' || sp.behavior === 'bold')) {
       f.state = 'approach'; f.interest = Math.max(f.interest, 0.4);
     }
+    const px = f.x, py = f.y;
     if (f.state === 'approach' && G.mode === 'lure') {
       const sp2 = sp.behavior === 'bold' ? 150 : 92;
-      f.x += (dx / (dist || 1)) * sp2 * dt; f.y += (dy / (dist || 1)) * sp2 * dt;
+      f.x += ((dx / (dist || 1)) * sp2 + cur.fishVx) * dt; f.y += (dy / (dist || 1)) * sp2 * dt;
       f.dir = dx >= 0 ? 1 : -1;
       if (dist < 52) {
         f.nibbleT += dt;
         if (f.nibbleT > 0.45 && rng() < dt * 0.5 * bait) audio.nibble();
-        if (f.nibbleT > rng.range(0.7, 1.6) / bait) { startBite(f); return; }
+        if (canBite(G.mode, G.panel, G.paused) && f.nibbleT > rng.range(0.7, 1.6) / bait) { startBite(f); return; }
       } else f.nibbleT = Math.max(0, f.nibbleT - dt);
       if (f.interest <= 0 && dist > 190) f.state = 'swim';
       f.interest = Math.max(0, f.interest - dt * 0.05);
     } else if (f.state === 'flee') {
-      f.x += f.dir * 230 * dt; f.y += (DEPTH_Y[sp.depth] - f.y) * dt * 0.8;
+      f.x += (f.dir * 230 + cur.fishVx) * dt; f.y += (DEPTH_Y[sp.depth] - f.y) * dt * 0.8;
       f.fleeT -= dt; if (f.fleeT <= 0) f.state = 'swim';
     } else {
       f.state = 'swim';
       f.wanderT -= dt;
-      if (f.wanderT <= 0) { f.wanderT = rng.range(2.5, 6); if (rng() < 0.4) f.dir *= -1; }
-      f.x += f.dir * f.speed * dt;
+      if (f.wanderT <= 0) { f.wanderT = rng.range(2.5, 6); if (rng() < 0.4) { f.dir *= -1; f.bank = f.dir * 0.38; } }
+      f.x += (f.dir * f.speed + cur.fishVx) * dt; // the current carries swimmers
       f.y += (DEPTH_Y[sp.depth] + Math.sin(G.time * 0.6 + f.phase) * 26 - f.y) * dt * 0.5;
     }
-    if (f.x < 345) { f.x = 345; f.dir = 1; }
-    if (f.x > 1115) { f.x = 1115; f.dir = -1; }
+    if (f.x < 345) { f.x = 345; if (f.dir < 0) f.bank = 0.38; f.dir = 1; }
+    if (f.x > 1115) { f.x = 1115; if (f.dir > 0) f.bank = -0.38; f.dir = -1; }
     f.y = clamp(f.y, SURFACE + 42, 636);
+    f.vx = dt > 0 ? (f.x - px) / dt : 0; f.vy = dt > 0 ? (f.y - py) / dt : 0;
+    f.bank = (f.bank || 0) * Math.max(0, 1 - dt * 2.6); // banking eases out of the turn
   }
 }
 
@@ -286,7 +296,7 @@ function updateRings(dt) {
     for (const f of G.fish) {
       if (r.hit.has(f) || f.state === 'hooked') continue;
       const d = Math.hypot(f.x - r.x, f.y - r.y);
-      if (Math.abs(d - r.r) < 34 && d <= r.max) {
+      if (ringHits(d, r.r, r.max)) {
         r.hit.add(f);
         f.reveal = 1; f.reactT = 2.4;
         const behavior = SPECIES[f.sp].behavior;
@@ -309,7 +319,8 @@ function update(dt) {
   }
   G.particles = G.particles.filter(p => p.life > 0 && p.y < H + 10);
   G.inputLockT = Math.max(0, G.inputLockT - dt);
-  if (G.shot || G.paused || G.panel) return;
+  G.landT = Math.max(0, G.landT - dt * 0.8);
+  if (G.shot || G.paused || G.panel) return; // menus freeze fish: no bite can start
   audio.musicTick(performance.now() / 1000);
   if (G.golden) { G.golden.t -= dt; if (goldenExpired(G.golden, G.mode)) endGolden(); }
   G.ringCooldown = Math.max(0, G.ringCooldown - dt);
@@ -335,7 +346,10 @@ function update(dt) {
       const dx = G.mouse.x - G.lure.x, dy = G.mouse.y - G.lure.y, d = Math.hypot(dx, dy);
       if (d > 4) { const step = Math.min(d, 330 * dt); G.lure.x += dx / d * step; G.lure.y += dy / d * step; }
     }
-    G.lure.x = clamp(G.lure.x, 330, 1120); G.lure.y = clamp(G.lure.y, SURFACE + 26, 630);
+    // the current pushes the bell; steering against it is the skill. Clamped.
+    const cur = currentAt(G.save.spot, G.save.phase, gearPower('bell'), gearPower('bait'));
+    const drifted = applyDrift(G.lure.x, G.lure.y, cur.vx, dt, { x0: 330, x1: 1120, y0: SURFACE + 26, y1: 630 });
+    G.lure.x = drifted.x; G.lure.y = drifted.y;
     if (rng() < dt * 2.2) bubbles(G.lure.x, G.lure.y, 1);
   } else if (G.mode === 'bite') {
     G.biteT += dt;
@@ -417,18 +431,18 @@ window.addEventListener('keyup', (e) => {
 // ---- screenshot staging (real game state, deterministic) -------------------------
 function stageShot(name) {
   const put = (sp, x, y, dir, reveal, react = 0, scale = 1.1) =>
-    G.fish.push({ sp, x, y, dir, speed: 0, scale, phase: x * 0.01, reveal, reactT: react, state: 'swim', interest: 0, nibbleT: 0, wanderT: 9 });
+    G.fish.push({ sp, x, y, dir, speed: 26, scale, phase: x * 0.01, reveal, reactT: react, state: 'swim', interest: 0, nibbleT: 0, wanderT: 9, bank: 0, vx: dir * 26, vy: 0 });
   G.save.coins = 1240; G.save.totalCaught = 17; G.save.casts = 21;
   G.save.unlocked = [true, true, true, true, false, false];
-  for (let i = 0; i < 14; i++) G.save.journal[i * 2] = { count: 1 + (i % 3), bestKg: 1.2 };
+  for (let i = 0; i < 14; i++) G.save.journal[i * 2] = { count: 1 + (i % 3), bestKg: 1.2, trophy: i % 5 === 0 };
   ensureOrders();
   if (name === 'cover') {
     G.save.spot = 1; G.save.phase = 2; G.mode = 'duel';
     put(6, 520, 330, 1, 1, 2); put(7, 1046, 560, -1, 0.9, 2); put(8, 430, 470, 1, 0.85, 2);
     put(9, 1030, 292, -1, 0.25); put(6, 700, 610, 1, 0.15);
-    const f = { sp: 11, x: 880, y: 430, dir: -1, speed: 0, scale: 1.55, phase: 1, reveal: 1, reactT: 0, state: 'hooked', interest: 0, nibbleT: 0, wanderT: 9 };
+    const f = { sp: 11, x: 880, y: 430, dir: -1, speed: 0, scale: 1.55, phase: 1, reveal: 1, reactT: 0, state: 'hooked', interest: 0, nibbleT: 0, wanderT: 9, bank: 0, vx: 0, vy: 0 };
     G.fish.push(f); G.hookedFish = f; G.hooked = { x: 880, y: 430 };
-    G.duel = newDuel(SPECIES[11], 1.25, 0.68); G.duel.tension = 64; G.duel.state = 'warn';
+    G.duel = newDuel(SPECIES[11], 1.25, 0.68, 33); G.duel.tension = 76; G.duel.state = 'warn'; G.holding = true;
     G.rings.push({ x: 640, y: 450, r: 168, max: 300, hit: new Set() });
     G.combo = 3;
   } else if (name === 'ring') {
@@ -440,15 +454,15 @@ function stageShot(name) {
   } else if (name === 'catch') {
     G.save.spot = 2; G.save.phase = 1; G.mode = 'aim'; G.panel = 'ledger';
     G.save.ledger = [
-      { sp: 12, kg: 0.72, value: 14 }, { sp: 15, kg: 1.84, value: 46 }, { sp: 13, kg: 0.41, value: 11 },
-      { sp: 16, kg: 1.26, value: 39 }, { sp: 17, kg: 5.20, value: 842 }, { sp: 14, kg: 0.12, value: 6 },
+      { sp: 12, kg: 0.72, value: 20, grade: 'L' }, { sp: 15, kg: 1.84, value: 66, grade: 'L' }, { sp: 13, kg: 0.41, value: 17, grade: 'M' },
+      { sp: 16, kg: 1.26, value: 104, grade: 'S' }, { sp: 17, kg: 7.60, value: 1290, grade: 'TROPHY' }, { sp: 14, kg: 0.12, value: 17, grade: 'M' },
     ];
-    G.toast = { text: 'CAUGHT! Verdant Saint - 5.20 kg - NEW journal stamp!', t: 99 };
+    G.toast = { text: 'TROPHY! Verdant Saint - 7.60 kg - NEW journal stamp!', t: 99 };
     spawnFish();
   } else if (name === 'night') {
     G.save.spot = 5; G.save.phase = 3; G.mode = 'lure';
     G.save.unlocked = [true, true, true, true, true, true];
-    for (let i = 0; i < 29; i++) G.save.journal[i] = { count: 1, bestKg: 2 };
+    for (let i = 0; i < 29; i++) G.save.journal[i] = { count: 1, bestKg: 2, trophy: i % 7 === 0 };
     G.lure = { x: 700, y: 500 }; G.mouse = { x: 700, y: 500 }; G.ringCooldown = 0.8;
     put(35, 940, 540, -1, 1, 2, 1.5); put(30, 520, 590, 1, 1, 2, 1.25); put(32, 480, 360, 1, 0.9, 2, 1.2);
     put(33, 1065, 350, -1, 0.35); put(31, 1040, 610, -1, 0.2);

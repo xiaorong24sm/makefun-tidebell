@@ -1,7 +1,8 @@
 // Save shape + localStorage persistence. Pure (de)serialization so tests can round-trip it.
 // deserialize() hardens every field: a corrupt or hand-edited save can never put
 // the game into an out-of-range spot/phase or resurrect phantom fish and gear.
-import { GEAR } from './data.js';
+import { GEAR, SPECIES } from './data.js';
+import { gradeOf } from './sim.js';
 
 export const SAVE_KEY = 'tidebell-save-v1';
 
@@ -11,8 +12,8 @@ export function freshSave() {
     unlocked: [true, false, false, false, false, false],
     owned: ['rod1', 'bel1', 'bai1'],
     equipped: { rod: 'rod1', bell: 'bel1', bait: 'bai1' },
-    journal: {},            // species index -> { count, bestKg }
-    ledger: [],             // unsold catch: { sp, kg, value }
+    journal: {},            // species index -> { count, bestKg, trophy }
+    ledger: [],             // unsold catch: { sp, kg, value, grade }
     orderCursor: 0,         // next order to deal
     orders: [],             // active: { sp, count, bonus, got }
     totalCaught: 0, bestGolden: 0, muted: false, volume: 0.8,
@@ -61,12 +62,18 @@ export function deserialize(text) {
       for (const [k, v] of Object.entries(raw.journal)) {
         if (!spOk(k) || !v || typeof v !== 'object') continue;
         const sp = +k;
-        out.journal[sp] = { count: intIn(v.count, 1, 1e6, 1), bestKg: Math.max(0, fin(v.bestKg, 0)) };
+        const bestKg = Math.max(0, fin(v.bestKg, 0));
+        // old saves have no trophy flag: derive it from the best weight.
+        out.journal[sp] = { count: intIn(v.count, 1, 1e6, 1), bestKg,
+          trophy: !!v.trophy || (bestKg > 0 && gradeOf(SPECIES[sp], bestKg).id === 'TROPHY') };
       }
     }
     out.ledger = Array.isArray(raw.ledger) ? raw.ledger
       .filter(c => c && spOk(c.sp) && fin(c.kg, 0) > 0 && fin(c.value, 0) > 0)
-      .map(c => ({ sp: intIn(c.sp, 0, 35, 0), kg: +(+c.kg).toFixed(2), value: intIn(c.value, 1, 1e7, 1) }))
+      .map(c => { const sp = intIn(c.sp, 0, 35, 0), kg = +(+c.kg).toFixed(2);
+        // old saves have no grade: recompute it from species + weight.
+        const grade = ['S', 'M', 'L', 'TROPHY'].includes(c.grade) ? c.grade : gradeOf(SPECIES[sp], kg).id;
+        return { sp, kg, value: intIn(c.value, 1, 1e7, 1), grade }; })
       .slice(-60) : [];
     out.orders = Array.isArray(raw.orders) ? raw.orders
       .filter(o => o && spOk(o.sp) && intIn(o.count, 0, 99, 0) > 0)

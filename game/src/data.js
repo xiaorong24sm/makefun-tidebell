@@ -1,4 +1,5 @@
-// TIDEBELL content data: 6 spots, 36 species, 12 gear items, 18 orders, 4 day phases.
+// TIDEBELL content data: 6 spots, 36 species, 12 gear, 18 orders, 4 phases,
+// 6 spot currents, 4 size grades (sim.js).
 // Every number the title and README quote comes from these tables.
 
 export const PHASES = [
@@ -10,12 +11,12 @@ export const PHASES = [
 
 // scenery: reed | lantern | kelp | chapel | ice | trench
 export const SPOTS = [
-  { id: 'reed',    name: 'Reed Shallows',   short: 'Reeds',   scenery: 'reed',    unlock: 0,    water: ['#2e8f86', '#166b6e', '#0a3f4d'], bed: '#274d3d', far: '#1d5c52', near: '#123c36' },
-  { id: 'lantern', name: 'Lantern Pier',    short: 'Pier',    scenery: 'lantern', unlock: 150,  water: ['#3a7ca8', '#1f567e', '#0d3355'], bed: '#3d3428', far: '#274b66', near: '#16324a' },
-  { id: 'kelp',    name: 'Kelp Cathedral',  short: 'Kelp',    scenery: 'kelp',    unlock: 400,  water: ['#2f9e7a', '#15705c', '#073f3c'], bed: '#1e4034', far: '#14594a', near: '#0a3830' },
-  { id: 'chapel',  name: 'Sunken Chapel',   short: 'Chapel',  scenery: 'chapel',  unlock: 800,  water: ['#4a6fa5', '#2b4a78', '#12294d'], bed: '#2c2c38', far: '#31456b', near: '#1a2a47' },
-  { id: 'ice',     name: 'Ice Shelf',       short: 'Ice',     scenery: 'ice',     unlock: 1400, water: ['#6fc3d8', '#3d8fb4', '#17597e'], bed: '#9fc6d4', far: '#7fb2c9', near: '#4d84a3' },
-  { id: 'trench',  name: 'Midnight Trench', short: 'Trench',  scenery: 'trench',  unlock: 2400, water: ['#1d3a6e', '#10234d', '#050d26'], bed: '#10182e', far: '#16264a', near: '#0a142e' },
+  { id: 'reed',    name: 'Reed Shallows',   short: 'Reeds',   scenery: 'reed',    unlock: 0,    cur: [1, 0.25], water: ['#2e8f86', '#166b6e', '#0a3f4d'], bed: '#274d3d', far: '#1d5c52', near: '#123c36' },
+  { id: 'lantern', name: 'Lantern Pier',    short: 'Pier',    scenery: 'lantern', unlock: 150,  cur: [1, 0.72], water: ['#3a7ca8', '#1f567e', '#0d3355'], bed: '#3d3428', far: '#274b66', near: '#16324a' },
+  { id: 'kelp',    name: 'Kelp Cathedral',  short: 'Kelp',    scenery: 'kelp',    unlock: 400,  cur: [-1, 0.45], water: ['#2f9e7a', '#15705c', '#073f3c'], bed: '#1e4034', far: '#14594a', near: '#0a3830' },
+  { id: 'chapel',  name: 'Sunken Chapel',   short: 'Chapel',  scenery: 'chapel',  unlock: 800,  cur: [1, 0.35], water: ['#4a6fa5', '#2b4a78', '#12294d'], bed: '#2c2c38', far: '#31456b', near: '#1a2a47' },
+  { id: 'ice',     name: 'Ice Shelf',       short: 'Ice',     scenery: 'ice',     unlock: 1400, cur: [-1, 0.60], water: ['#6fc3d8', '#3d8fb4', '#17597e'], bed: '#9fc6d4', far: '#7fb2c9', near: '#4d84a3' },
+  { id: 'trench',  name: 'Midnight Trench', short: 'Trench',  scenery: 'trench',  unlock: 2400, cur: [1, 0.85], water: ['#1d3a6e', '#10234d', '#050d26'], bed: '#10182e', far: '#16264a', near: '#0a142e' },
 ];
 
 export const RARITY = {
@@ -84,11 +85,11 @@ export const GEAR = [
   { id: 'rod3', kind: 'rod',  name: 'Carbon Rod',    price: 450,  power: 1.55, desc: 'Reels 55% faster.' },
   { id: 'rod4', kind: 'rod',  name: 'Tidecaller Rod',price: 1200, power: 1.90, desc: 'Reels 90% faster.' },
   { id: 'bel1', kind: 'bell', name: 'Tin Bell',      price: 0,    power: 1.00, desc: 'A soft ring, short reveal.' },
-  { id: 'bel2', kind: 'bell', name: 'Brass Bell',    price: 100,  power: 1.35, desc: 'Ring +35% farther.' },
-  { id: 'bel3', kind: 'bell', name: 'Silver Chime',  price: 400,  power: 1.70, desc: 'Ring +70%, long reveal.' },
-  { id: 'bel4', kind: 'bell', name: 'Deep Bell',     price: 1100, power: 2.10, desc: 'Huge ring, long reveal.' },
+  { id: 'bel2', kind: 'bell', name: 'Brass Bell',    price: 100,  power: 1.35, desc: 'Ring +35%. Heavier: resists current.' },
+  { id: 'bel3', kind: 'bell', name: 'Silver Chime',  price: 400,  power: 1.70, desc: 'Ring +70%, long reveal, holds in current.' },
+  { id: 'bel4', kind: 'bell', name: 'Deep Bell',     price: 1100, power: 2.10, desc: 'Huge ring. Barely drifts in a riptide.' },
   { id: 'bai1', kind: 'bait', name: 'Bread Crumb',   price: 0,    power: 1.00, desc: 'Plain, honest bait.' },
-  { id: 'bai2', kind: 'bait', name: 'Glow Worm',     price: 80,   power: 1.40, desc: 'Fish notice you sooner.' },
+  { id: 'bai2', kind: 'bait', name: 'Glow Worm',     price: 80,   power: 1.40, desc: 'Fish notice you sooner, hold against drift.' },
   { id: 'bai3', kind: 'bait', name: 'Spice Shrimp',  price: 350,  power: 1.80, desc: 'Bold fish charge in.' },
   { id: 'bai4', kind: 'bait', name: 'Moon Moth',     price: 900,  power: 2.30, desc: 'Rare fish rise.' },
 ];

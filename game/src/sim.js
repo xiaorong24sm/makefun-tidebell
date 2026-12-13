@@ -1,6 +1,6 @@
 // Pure game logic: seeded RNG, catch pricing, the tension duel, order rotation.
 // No DOM here, so the test suite can drive the exact code the game runs.
-import { SPECIES, RARITY, ORDERS, GEAR, SPOTS } from './data.js';
+import { SPECIES, RARITY, ORDERS, GEAR, SPOTS, PHASES } from './data.js';
 
 export function makeRng(seed) {
   let s = (seed >>> 0) || 1;
@@ -16,10 +16,55 @@ export function rollWeight(sp, rng) {
   return +(sp.kg[0] + (sp.kg[1] - sp.kg[0]) * t).toFixed(2);
 }
 
+// ---- size grades: S / M / L / TROPHY by weight percentile in the species range.
+// Trophy pays a real bonus on top of the weight value and earns a journal crown.
+export const GRADES = [
+  { id: 'S', label: 'S', name: 'Small', mult: 1.00, icon: 'fish' },
+  { id: 'M', label: 'M', name: 'Medium', mult: 1.05, icon: 'fish' },
+  { id: 'L', label: 'L', name: 'Large', mult: 1.15, icon: 'star' },
+  { id: 'TROPHY', label: 'TROPHY', name: 'Trophy', mult: 1.35, icon: 'crown' },
+];
+export function gradeOf(sp, kg) {
+  const span = sp.kg[1] - sp.kg[0];
+  const p = span > 0 ? Math.max(0, Math.min(1, (kg - sp.kg[0]) / span + 1e-9)) : 0;
+  return p >= 0.88 ? GRADES[3] : p >= 0.65 ? GRADES[2] : p >= 0.35 ? GRADES[1] : GRADES[0];
+}
 export function catchValue(sp, kg) {
   const mid = (sp.kg[0] + sp.kg[1]) / 2;
-  return Math.max(3, Math.round(RARITY[sp.rarity].base * (0.55 + 0.75 * (kg / mid))));
+  return Math.max(3, Math.round(RARITY[sp.rarity].base * (0.55 + 0.75 * (kg / mid)) * gradeOf(sp, kg).mult));
 }
+
+// ---- currents + tide --------------------------------------------------------
+// Each spot has a current (data.js cur: [dir, strength]); the day phase scales
+// it, so the tide chart can forecast the next phase honestly. A heavier bell
+// resists lure drift; stronger bait makes fish hold against the flow.
+export const TIDE_FACTOR = [0.80, 0.55, 1.00, 1.15]; // Dawn Noon Dusk Night
+export function currentAt(spotIdx, phaseIdx, bellPower = 1, baitPower = 1) {
+  const spot = SPOTS[Math.max(0, Math.min(5, spotIdx | 0))];
+  const phase = ((phaseIdx | 0) % 4 + 4) % 4;
+  const [dir, strength] = spot.cur;
+  const flow = strength * TIDE_FACTOR[phase];
+  const vx = dir * flow * 46 / (0.75 + 0.25 * Math.max(0.2, bellPower)); // lure drift px/s
+  const fishVx = dir * flow * 46 * 0.38 / (0.80 + 0.20 * Math.max(0.2, baitPower));
+  const label = flow < 0.35 ? 'gentle' : flow < 0.65 ? 'moderate' : 'strong';
+  return { dir, strength, flow, vx, fishVx, label, arrow: dir > 0 ? '\u2192' : '\u2190' };
+}
+export function tideForecast(spotIdx, phaseIdx) {
+  const phase = ((phaseIdx | 0) % 4 + 4) % 4, next = (phase + 1) % 4;
+  const now = TIDE_FACTOR[phase], then = TIDE_FACTOR[next];
+  const trend = then < now - 0.02 ? 'easing' : then > now + 0.02 ? 'building' : 'steady';
+  return { phase, next, nextName: PHASES[next].name, trend,
+    current: currentAt(spotIdx, phase), nextCurrent: currentAt(spotIdx, next) };
+}
+// Drift a point with the current, always clamped inside bounds (never OOB).
+export function applyDrift(x, y, vx, dt, bounds) {
+  return { x: Math.max(bounds.x0, Math.min(bounds.x1, x + vx * dt)),
+           y: Math.max(bounds.y0, Math.min(bounds.y1, y)) };
+}
+// Sonar ring hit test, safe when the ring centre sits at surface/bed edge.
+export const ringHits = (dist, r, max) => dist <= max && Math.abs(dist - r) < 34;
+// A fish can only bite in open lure play: never while a menu/pause is up.
+export const canBite = (mode, panel, paused) => mode === 'lure' && !panel && !paused;
 
 // Weighted spawn pick for a spot + phase. Bait power lifts rare/legendary weight.
 export function pickSpecies(spotIdx, phaseIdx, baitPower, rng) {
@@ -41,10 +86,11 @@ export function pickSpecies(spotIdx, phaseIdx, baitPower, rng) {
 // Fish cycle: calm -> warn (0.6s telegraph) -> surge. Holding reels in and
 // raises tension; surging while holding spikes it; releasing during a surge
 // lets the fish run (dist grows). Slack line for too long slips the hook.
-export function newDuel(sp, rodPower, startDist = 1) {
+export function newDuel(sp, rodPower, startDist = 1, currentVx = 0) {
   return {
     sp, rodPower, dist: startDist, tension: 30, state: 'calm', tState: 0,
     calmFor: 1.6, slack: 0, result: null, surgeDir: 1,
+    current: Math.max(-60, Math.min(60, currentVx || 0)), // + pushes fish away
   };
 }
 
@@ -68,6 +114,9 @@ export function stepDuel(d, holding, dt, rng) {
     if (surging) d.dist += dt * (0.055 + fight * 0.085);    // fish runs while you rest
     else d.dist += dt * 0.006;                              // gentle drift away
   }
+  // current works on the hooked fish too: resting lets it carry the fish,
+  // holding mostly checks it. A following current genuinely helps.
+  d.dist += d.current * dt * 0.00045 * (holding ? 0.35 : 1);
   d.tension = Math.max(0, Math.min(112, d.tension));
   if (d.tension < 8) { d.slack += dt; } else d.slack = Math.max(0, d.slack - dt * 2);
   if (d.tension >= 100) d.result = 'snapped';

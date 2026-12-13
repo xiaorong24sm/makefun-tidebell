@@ -14,13 +14,22 @@ hold to reel, release through the telegraphed surge, keep the needle in the gree
 ## The honest equation
 
 **36 species = 6 spots x 6 species** (one legendary per spot) · **4 day phases**
-(Dawn / Noon / Dusk / Night, species keep their own hours) · **12 gear items**
-(4 rods + 4 bells + 4 baits) · **18 rotating harbor orders** · a 90-second
-**Golden Hour** scored mode with combo multiplier. Every number is real,
-playable content defined in `game/src/data.js`.
+(Dawn / Noon / Dusk / Night, species keep their own hours) · **6 spot currents**
+(one per spot, strength scaled by phase) · **4 size grades** (S / M / L /
+TROPHY by weight percentile) · **12 gear items** (4 rods + 4 bells + 4 baits) ·
+**18 rotating harbor orders** · a 90-second **Golden Hour** scored mode with
+combo multiplier. Every number is real, playable content defined in
+`game/src/data.js` and `game/src/sim.js`.
 
 Spots: Reed Shallows, Lantern Pier, Kelp Cathedral, Sunken Chapel, Ice Shelf,
-Midnight Trench — each with its own palette, scenery, depth bands, and species.
+Midnight Trench — each with its own palette, scenery, depth bands, species, and
+current. The current (arrow + gentle/moderate/strong chip, drifting streaks in
+the water) pushes your bell and the fish; steering against it is part of the
+skill, a heavier bell resists the drift, and rich bait makes fish hold against
+the flow. The tide forecast in the spot chip and the tide chart in Orders tell
+you the next phase and whether the current is easing or building. Every catch
+grades S / M / L / TROPHY: the grade rides on the catch card and ledger, a
+trophy pays a +35% bonus and crowns its journal entry beside your best weight.
 Sell the day's crate from the ledger, finish orders for bonus coins, buy gear
 that genuinely changes cast reach, ring radius, attraction, and reel strength,
 and stamp all 36 silhouettes into the journal. Progress saves locally.
@@ -28,14 +37,17 @@ and stamp all 36 silhouettes into the journal. Progress saves locally.
 ## How to play
 
 1. **Aim and cast** — mouse aims, Click / Space casts the bell.
-2. **Steer and ring** — the bell swims toward your pointer (or arrow keys).
-   Click / Space rings it: revealed fish show name and reaction icon, then fade.
+2. **Steer and ring** — the bell swims toward your pointer (or arrow keys)
+   while the spot current pushes it sideways. Click / Space rings it:
+   revealed fish show name and reaction icon, then fade.
 3. **Hook** — on **BITE!**, press Space / Click fast. Under 0.35s is a
    PERFECT hook and raises your combo.
-4. **Reel** — HOLD Space / mouse to reel. Tension zones are labeled
+4. **Reel** — HOLD Space / mouse to reel; the rod bends under load and the
+   line vibrates in the HOT band. Tension zones are labeled
    SLACK / GREEN / HOT / SNAP. Surges are telegraphed 0.6s ahead with an
    arrow label and sound: release through the surge or the line snaps;
-   rest too long on slack line and the hook slips.
+   rest too long on slack line and the hook slips. The current works on the
+   hooked fish too — a following current helps, a head current fights you.
 5. **Sell, upgrade, unlock** — ledger, orders, shop, journal on the right rail.
 
 ## Controls
@@ -60,8 +72,8 @@ plucked loop that changes with the day phase. Reduced-motion is respected.
 Static files under `game/`, no build step, no network, no libraries — hand-rolled
 Canvas 2D in ES modules split by responsibility:
 
-- `game/src/data.js` — 6 spots, 36 species, 12 gear, 18 orders, 4 phases
-- `game/src/sim.js` — seeded RNG, pricing, spawn weights, the tension duel
+- `game/src/data.js` — 6 spots + currents, 36 species, 12 gear, 18 orders, 4 phases
+- `game/src/sim.js` — seeded RNG, size grades, currents/tide, pricing, spawn weights, the tension duel
 - `game/src/render.js` — scenery, procedural fish, HUD, panels
 - `game/src/audio.js` — synthesized sound and music
 - `game/src/save.js` — save shape and localStorage persistence

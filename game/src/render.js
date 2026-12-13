@@ -1,6 +1,7 @@
 // All Canvas 2D drawing: sky/water per spot+phase, procedural fish, the boat and
 // angler, line physics curve, sonar rings, HUD chips and overlay panels.
 import { SPOTS, SPECIES, PHASES, GEAR, RARITY, BEHAVIOR, formOf } from './data.js';
+import { currentAt, tideForecast, gradeOf, GRADES } from './sim.js';
 
 export const W = 1280, H = 720, SURFACE = 196, BED = 664;
 export const ROD_TIP = { x: 272, y: 118 };
@@ -59,6 +60,7 @@ export function icon(ctx, kind, x, y, s, color) {
   else if (kind === 'book') { ctx.roundRect(-9, -11, 18, 22, 3); ctx.stroke(); ctx.beginPath(); ctx.moveTo(-4, -5); ctx.lineTo(5, -5); ctx.moveTo(-4, 0); ctx.lineTo(5, 0); ctx.moveTo(-4, 5); ctx.lineTo(2, 5); ctx.stroke(); }
   else if (kind === 'bag') { ctx.roundRect(-9, -4, 18, 15, 4); ctx.fill(); ctx.beginPath(); ctx.arc(0, -4, 6, Math.PI, 0); ctx.stroke(); }
   else if (kind === 'list') { for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.arc(-8, i * 7, 2, 0, 7); ctx.fill(); ctx.beginPath(); ctx.moveTo(-3, i * 7); ctx.lineTo(10, i * 7); ctx.stroke(); } }
+  else if (kind === 'crown') { ctx.moveTo(-11, 8); ctx.lineTo(-11, -6); ctx.lineTo(-4, 1); ctx.lineTo(0, -10); ctx.lineTo(4, 1); ctx.lineTo(11, -6); ctx.lineTo(11, 8); ctx.closePath(); ctx.fill(); }
   else if (kind === 'clock') { ctx.arc(0, 0, 10, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -6); ctx.moveTo(0, 0); ctx.lineTo(5, 2); ctx.stroke(); }
   ctx.restore();
 }
@@ -68,27 +70,30 @@ export function icon(ctx, kind, x, y, s, color) {
 // dragon whiskers + crest, bell flank-mark, shark/pike/catfish/sturgeon cues,
 // saint halo, crown spikes. Legendaries must read at thumbnail size.
 const SHAPES = { slim: 0.30, round: 0.52, long: 0.20, flat: 0.62, bulky: 0.46, finned: 0.40,
-  ray: 0.38, eel: 0.24, angler: 0.58, dragon: 0.34, bell: 0.48, saint: 0.46, crown: 0.44,
+  ray: 0.54, eel: 0.24, angler: 0.58, dragon: 0.34, bell: 0.48, saint: 0.46, crown: 0.44,
   catfish: 0.50, pike: 0.27, shark: 0.38, sturgeon: 0.34 };
 export function drawFish(ctx, sp, x, y, scale, dir, t, reveal, opts = {}) {
-  const L = sp.size * scale, form = formOf(sp);
-  const Hh = L * (SHAPES[form] ?? 0.4), wig = Math.sin(t * 6 + (opts.phase || 0)) * (opts.wiggle ?? 1);
+  const L = sp.size * scale, form = formOf(sp), sil = !!opts.silhouette;
+  // tail-beat frequency follows swim speed: dawdling fish barely beat,
+  // fleeing/charging fish hammer. opts.beat overrides (hooked thrash).
+  const beat = opts.beat ?? (3.2 + Math.min(9, Math.abs(opts.speed || 24) * 0.045));
+  const Hh = L * (SHAPES[form] ?? 0.4), wig = Math.sin(t * beat + (opts.phase || 0)) * (opts.wiggle ?? 1);
   ctx.save(); ctx.translate(x, y); ctx.scale(dir, 1); ctx.rotate((opts.tilt || 0) * dir);
   const body = new Path2D(), tail = new Path2D();
   const tailX = -L * 0.42, tailSwing = wig * Hh * 0.34;
   if (form === 'ray') {
-    const flap = Math.sin(t * 3.2 + (opts.phase || 0)) * Hh * 0.30 * (opts.wiggle ?? 1);
-    body.moveTo(L * 0.52, 0);
-    body.quadraticCurveTo(L * 0.10, -Hh * 1.05 - flap, -L * 0.30, -Hh * 0.42 - flap * 0.7);
-    body.quadraticCurveTo(-L * 0.46, -Hh * 0.10, -L * 0.46, 0);
-    body.quadraticCurveTo(-L * 0.46, Hh * 0.10, -L * 0.30, Hh * 0.42 + flap * 0.7);
-    body.quadraticCurveTo(L * 0.10, Hh * 1.05 + flap, L * 0.52, 0);
+    const flap = Math.sin(t * beat * 0.55 + (opts.phase || 0)) * Hh * 0.34 * (opts.wiggle ?? 1);
+    body.moveTo(L * 0.54, 0);
+    body.quadraticCurveTo(L * 0.16, -Hh * 0.78 - flap, -L * 0.44, -Hh * 0.62 - flap * 0.8); // wing tip
+    body.quadraticCurveTo(-L * 0.34, -Hh * 0.16, -L * 0.34, 0);
+    body.quadraticCurveTo(-L * 0.34, Hh * 0.16, -L * 0.44, Hh * 0.62 + flap * 0.8);
+    body.quadraticCurveTo(L * 0.16, Hh * 0.78 + flap, L * 0.54, 0);
     tail.moveTo(-L * 0.44, 0);
     tail.quadraticCurveTo(-L * 0.72, -Hh * 0.30 + tailSwing, -L * 0.98, -Hh * 0.55 + tailSwing * 1.6);
     tail.quadraticCurveTo(-L * 0.70, -Hh * 0.05 + tailSwing, -L * 0.44, Hh * 0.08);
     tail.closePath();
   } else if (form === 'eel') {
-    const seg = 9, wave = (u) => Math.sin(u * 5.2 - t * 5 + (opts.phase || 0)) * Hh * 0.55 * (opts.wiggle ?? 1) * (0.25 + u);
+    const seg = 9, wave = (u) => Math.sin(u * 5.2 - t * beat * 0.85 + (opts.phase || 0)) * Hh * 0.55 * (opts.wiggle ?? 1) * (0.25 + u);
     for (let i = 0; i <= seg; i++) { const u = i / seg, px = L * (0.5 - u), py = wave(u) - Hh * 0.5 * (1 - u * 0.72); i ? body.lineTo(px, py) : body.moveTo(px, py); }
     for (let i = seg; i >= 0; i--) { const u = i / seg; body.lineTo(L * (0.5 - u), wave(u) + Hh * 0.5 * (1 - u * 0.72)); }
     body.closePath();
@@ -105,6 +110,11 @@ export function drawFish(ctx, sp, x, y, scale, dir, t, reveal, opts = {}) {
     tail.quadraticCurveTo(tailX - L * 0.10, tailSwing * 0.6, tailX - L * 0.24, Hh * dn + tailSwing);
     tail.quadraticCurveTo(tailX - L * 0.16, Hh * 0.5 + tailSwing, tailX, 0);
   }
+  if (sil) { // journal silhouette: one flat dark shape, no colour, no eye
+    ctx.fillStyle = '#16293f'; ctx.fill(tail); ctx.fill(body);
+    ctx.strokeStyle = 'rgba(170,210,240,0.55)'; ctx.lineWidth = Math.max(1.2, L * 0.014); ctx.stroke(body);
+    ctx.restore(); return;
+  }
   if (reveal < 0.98) { // shadow first: what the dark water shows you
     ctx.globalAlpha = (1 - reveal) * 0.62;
     ctx.fillStyle = '#04121f'; ctx.fill(tail); ctx.fill(body);
@@ -112,19 +122,24 @@ export function drawFish(ctx, sp, x, y, scale, dir, t, reveal, opts = {}) {
   }
   if (reveal > 0.02) {
     ctx.globalAlpha = 0.06 + 0.94 * reveal;
-    if (sp.pattern === 'glow' && reveal > 0.5) { ctx.shadowColor = sp.mark; ctx.shadowBlur = 18 * reveal; }
+    if (sp.pattern === 'glow' && reveal > 0.5) { ctx.shadowColor = sp.mark; ctx.shadowBlur = 9 * reveal; }
     const g = ctx.createLinearGradient(0, -Hh / 2, 0, Hh / 2);
     g.addColorStop(0, sp.body); g.addColorStop(0.58, sp.body); g.addColorStop(1, sp.fin);
     ctx.fillStyle = sp.fin; ctx.fill(tail);
     ctx.fillStyle = g; ctx.fill(body);
     ctx.shadowBlur = 0;
     ctx.save(); ctx.clip(body);
+    if (form === 'ray') { // raised spine ridge so the body reads thick, not a kite
+      ctx.fillStyle = sp.fin; ctx.globalAlpha *= 0.55;
+      ctx.beginPath(); ctx.ellipse(L * 0.02, 0, L * 0.40, Hh * 0.20, 0, 0, 7); ctx.fill();
+      ctx.globalAlpha = 0.06 + 0.94 * reveal;
+    }
     ctx.fillStyle = 'rgba(255,255,255,0.20)'; // belly light
     ctx.beginPath(); ctx.ellipse(L * 0.05, Hh * 0.42, L * 0.42, Hh * 0.34, 0, 0, 7); ctx.fill();
     ctx.fillStyle = sp.mark;
     if (sp.pattern === 'stripes') for (let i = 0; i < 4; i++) { ctx.save(); ctx.translate(L * (0.22 - i * 0.17), 0); ctx.rotate(0.35); ctx.globalAlpha *= 0.75; ctx.fillRect(-L * 0.035, -Hh, L * 0.07, Hh * 2); ctx.restore(); }
     else if (sp.pattern === 'bands') for (let i = 0; i < 3; i++) ctx.fillRect(L * (0.18 - i * 0.24), -Hh, L * 0.09, Hh * 2);
-    else if (sp.pattern === 'spots') for (let i = 0; i < 9; i++) { const px = L * (0.34 - (i % 5) * 0.17), py = Math.sin(i * 2.4) * Hh * (form === 'ray' ? 0.55 : 0.26); ctx.beginPath(); ctx.arc(px, py, Math.min(Hh * 0.11, L * 0.05), 0, 7); ctx.fill(); }
+    else if (sp.pattern === 'spots') for (let i = 0; i < 9; i++) { const px = L * (0.34 - (i % 5) * 0.17), py = Math.sin(i * 2.4) * Hh * (form === 'ray' ? 0.42 : 0.26); ctx.beginPath(); ctx.arc(px, py, Math.min(Hh * (form === 'ray' ? 0.065 : 0.11), L * 0.05), 0, 7); ctx.fill(); }
     else if (sp.pattern === 'glow') { ctx.globalAlpha *= 0.85; for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.arc(L * (0.3 - i * 0.16), Math.sin(i * 1.7) * Hh * 0.18, Hh * 0.07, 0, 7); ctx.fill(); } }
     if (form === 'sturgeon') for (let i = 0; i < 5; i++) { // bony scute plates
       const px = L * (0.26 - i * 0.16); ctx.save(); ctx.translate(px, 0); ctx.rotate(Math.PI / 4);
@@ -154,16 +169,14 @@ export function drawFish(ctx, sp, x, y, scale, dir, t, reveal, opts = {}) {
       ctx.beginPath(); ctx.ellipse(0, Hh * 0.16, L * 0.07, Hh * 0.22, 0, 0, 7); ctx.fill(); ctx.restore();
     }
     // signature marks
-    if (form === 'bell') { // gold bell emblem on the flank + faint halo ring
-      ctx.strokeStyle = 'rgba(255,217,122,0.55)'; ctx.lineWidth = Math.max(1.6, L * 0.018);
-      ctx.beginPath(); ctx.ellipse(-L * 0.02, 0, L * 0.30, Hh * 0.62, 0, 0, 7); ctx.stroke();
-      ctx.fillStyle = '#f2c44a';
-      ctx.globalAlpha *= 0.92;
-      ctx.beginPath(); ctx.moveTo(-L * 0.055, Hh * 0.14); ctx.quadraticCurveTo(-L * 0.055, -Hh * 0.16, 0, -Hh * 0.21);
-      ctx.quadraticCurveTo(L * 0.055, -Hh * 0.16, L * 0.055, Hh * 0.14); ctx.closePath(); ctx.fill();
-      ctx.fillRect(-L * 0.065, Hh * 0.14, L * 0.13, Hh * 0.055);
-      ctx.beginPath(); ctx.arc(0, Hh * 0.26, Hh * 0.06, 0, 7); ctx.fill();
-      ctx.globalAlpha = 0.06 + 0.94 * reveal;
+    if (form === 'bell') { // faint bell marking on the flank, a whisper not a logo
+      ctx.strokeStyle = 'rgba(255,217,122,0.30)'; ctx.lineWidth = Math.max(1.1, L * 0.010);
+      ctx.beginPath(); ctx.ellipse(-L * 0.02, 0, L * 0.17, Hh * 0.36, 0, 0, 7); ctx.stroke();
+      ctx.fillStyle = 'rgba(242,196,74,0.72)';
+      ctx.beginPath(); ctx.moveTo(-L * 0.030, Hh * 0.075); ctx.quadraticCurveTo(-L * 0.030, -Hh * 0.09, 0, -Hh * 0.115);
+      ctx.quadraticCurveTo(L * 0.030, -Hh * 0.09, L * 0.030, Hh * 0.075); ctx.closePath(); ctx.fill();
+      ctx.fillRect(-L * 0.036, Hh * 0.075, L * 0.072, Hh * 0.032);
+      ctx.beginPath(); ctx.arc(0, Hh * 0.145, Hh * 0.034, 0, 7); ctx.fill();
     }
     if (form === 'saint') {
       ctx.strokeStyle = '#ffeeb0'; ctx.lineWidth = Math.max(2, L * 0.026);
@@ -207,14 +220,17 @@ export function drawFish(ctx, sp, x, y, scale, dir, t, reveal, opts = {}) {
       ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.lineWidth = Math.max(1.4, L * 0.016);
       ctx.beginPath(); ctx.moveTo(L * 0.58, Hh * 0.04); ctx.lineTo(L * 0.30, Hh * 0.14); ctx.stroke();
     }
-    // gill + eye + mouth
+    // gill (breathing pulse) + eye (periodic blink) + mouth
     if (form !== 'ray' && form !== 'eel') {
+      const breathe = 1 + Math.sin(t * 2.3 + (opts.phase || 0)) * 0.10 * (opts.wiggle ?? 1);
       ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = Math.max(1.5, L * 0.016);
-      ctx.beginPath(); ctx.arc(L * 0.26, 0, Hh * 0.34, -1.1, 1.1); ctx.stroke();
+      ctx.beginPath(); ctx.arc(L * 0.26, 0, Hh * 0.34 * breathe, -1.1, 1.1); ctx.stroke();
     }
     const eyeX = form === 'ray' ? L * 0.34 : L * 0.36, eyeY = form === 'ray' ? -Hh * 0.30 : -Hh * 0.14;
-    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(eyeX, eyeY, Math.max(2.4, Hh * 0.11), 0, 7); ctx.fill();
-    ctx.fillStyle = '#10202e'; ctx.beginPath(); ctx.arc(eyeX + L * 0.025, eyeY, Math.max(1.4, Hh * 0.06), 0, 7); ctx.fill();
+    const blink = ((t + (opts.phase || 0)) % 3.7) < 0.13 ? 0.15 : 1;
+    ctx.fillStyle = '#fff'; ctx.beginPath();
+    ctx.ellipse(eyeX, eyeY, Math.max(2.4, Hh * 0.11), Math.max(0.7, Hh * 0.11) * blink, 0, 0, 7); ctx.fill();
+    if (blink > 0.5) { ctx.fillStyle = '#10202e'; ctx.beginPath(); ctx.arc(eyeX + L * 0.025, eyeY, Math.max(1.4, Hh * 0.06), 0, 7); ctx.fill(); }
     ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = Math.max(1.3, L * 0.014);
     ctx.beginPath(); ctx.arc(L * 0.47, Hh * 0.06, Hh * 0.09, 0.4, 2.2); ctx.stroke();
     ctx.globalAlpha = 1;
@@ -278,15 +294,41 @@ function scenery(ctx, G) {
     ctx.beginPath(); ctx.arc(x, y, i % 7 === 0 ? 2.4 : 1.4, 0, 7); ctx.fill();
   }
   ctx.restore();
-  // depth darkening: each zone a shade deeper than the one above
-  ctx.fillStyle = 'rgba(2,12,26,0.13)'; ctx.fillRect(0, 372, W, 148);
-  ctx.fillStyle = 'rgba(2,10,24,0.22)'; ctx.fillRect(0, 520, W, H - 520);
-  // depth guides: dashed zone lines + labels pinned to the LEFT margin under
-  // the boat, where no fish ever swims (fish live at x >= 345), so a depth
-  // label can never collide with a fish or its name pill.
+  // depth darkening: each zone a shade deeper, edges WAVY (sine) with a
+  // vertical gradient blend so there is never a straight seam across water.
+  const bandEdge = (y, x) => y + Math.sin(x * 0.006 + y) * 11 + Math.sin(x * 0.017 + y * 2) * 4;
+  [[372, 0.16], [520, 0.26]].forEach(([y, a]) => {
+    const g = ctx.createLinearGradient(0, y - 34, 0, y + 90);
+    g.addColorStop(0, 'rgba(2,12,26,0)'); g.addColorStop(1, `rgba(2,12,26,${a})`);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(0, bandEdge(y, 0));
+    for (let x = 32; x <= W; x += 32) ctx.lineTo(x, bandEdge(y, x));
+    ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath(); ctx.fill();
+  });
+  // depth guides follow the same wave; labels pinned to the LEFT margin under
+  // the boat, where no fish ever swims (fish live at x >= 345).
   ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.setLineDash([6, 10]); ctx.lineWidth = 1;
-  [372, 520].forEach(y => { ctx.beginPath(); ctx.moveTo(112, y); ctx.lineTo(W - 14, y); ctx.stroke(); });
+  [372, 520].forEach(y => { ctx.beginPath();
+    for (let x = 112; x <= W - 14; x += 28) { const yy = bandEdge(y, x); x === 112 ? ctx.moveTo(x, yy) : ctx.lineTo(x, yy); }
+    ctx.stroke(); });
   ctx.setLineDash([]);
+  // current: drifting streaks with arrowheads, speed/length/alpha by strength
+  {
+    const cur = currentAt(G.save.spot, G.save.phase);
+    ctx.save(); ctx.lineCap = 'round';
+    for (let i = 0; i < 18; i++) {
+      const y = SURFACE + 36 + ((i * 83) % 420) + Math.sin(t * 0.8 + i * 1.7) * 5;
+      const span = 900, speed = G.reduced ? 0 : cur.vx * 2.6;
+      let x = 340 + (((i * 211 + t * speed) % span) + span) % span;
+      const len = 14 + cur.flow * 28, a = 0.07 + cur.flow * 0.22;
+      ctx.strokeStyle = `rgba(200,240,255,${a})`; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + cur.dir * len, y); ctx.stroke();
+      ctx.beginPath(); // arrowhead
+      ctx.moveTo(x + cur.dir * (len + 7), y);
+      ctx.lineTo(x + cur.dir * len, y - 4.5); ctx.lineTo(x + cur.dir * len, y + 4.5);
+      ctx.closePath(); ctx.fillStyle = `rgba(200,240,255,${a + 0.08})`; ctx.fill();
+    }
+    ctx.restore();
+  }
   [['SHALLOW', 302], ['MID', 448], ['DEEP', 590]].forEach(([label, y]) => {
     ctx.beginPath(); ctx.roundRect(14, y - 13, 86, 26, 13);
     ctx.fillStyle = 'rgba(6,20,34,0.55)'; ctx.fill();
@@ -329,13 +371,18 @@ function drawSpotProps(ctx, G, spot) {
     ctx.fillStyle = '#6a4c2c'; ctx.fillRect(372, deckY, 884, 5);
     ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 2;
     for (let x = 372; x <= 1256; x += 44) { ctx.beginPath(); ctx.moveTo(x, deckY); ctx.lineTo(x, deckY + 14); ctx.stroke(); }
+    // horizontal crossbeams tying the posts (no diagonal braces)
+    ctx.fillStyle = 'rgba(44,32,20,0.52)';
+    for (let i = 0; i < 5; i++) { const bx = 420 + i * 162;
+      ctx.fillRect(bx, SURFACE + 46, 146, 6);
+      ctx.fillRect(bx, SURFACE + 92, 146, 5);
+    }
     for (let i = 0; i < 6; i++) {
-      const x = 412 + i * 162, depth = 96 + (i % 3) * 26;
-      ctx.fillStyle = 'rgba(38,28,18,0.88)';
+      const x = 412 + i * 162, depth = 118 + (i % 3) * 18;
+      ctx.fillStyle = 'rgba(38,28,18,0.90)';
       ctx.beginPath(); ctx.moveTo(x - 8, deckY + 12); ctx.lineTo(x + 8, deckY + 12);
       ctx.lineTo(x + 6, SURFACE + depth); ctx.lineTo(x - 6, SURFACE + depth); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = 'rgba(38,28,18,0.7)'; ctx.lineWidth = 5;
-      ctx.beginPath(); ctx.moveTo(x - 8, SURFACE + 18); ctx.lineTo(x + 74, SURFACE + depth - 6); ctx.stroke();
+      ctx.fillStyle = 'rgba(120,88,52,0.55)'; ctx.fillRect(x - 8, deckY + 12, 4, depth + 4); // lit edge
       ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1.6;
       ctx.beginPath(); ctx.ellipse(x, SURFACE + 4, 20 + Math.sin(t * 2 + i) * 3, 4.5, 0, 0, 7); ctx.stroke();
     }
@@ -345,9 +392,11 @@ function drawSpotProps(ctx, G, spot) {
     for (let x = 388; x <= 1244; x += 40) { const y = SURFACE - 100 + Math.sin((x - 388) / 856 * Math.PI * 4) * 9; x === 388 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
     ctx.stroke();
     for (let i = 0; i < 5; i++) {
-      const x = 470 + i * 190, bob = Math.sin(t * 1.3 + i * 2) * 4;
+      const hangX = 470 + i * 190;
+      const sway = G.reduced ? 0 : Math.sin(t * 1.25 + i * 2) * 9;      // pendulum swing
+      const x = hangX + sway, bob = Math.abs(sway) * 0.22;               // rises at swing ends
       ctx.strokeStyle = 'rgba(20,16,10,0.8)'; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(x, SURFACE - 88 + bob); ctx.lineTo(x, SURFACE - 64 + bob); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(hangX, SURFACE - 88); ctx.lineTo(x, SURFACE - 64 + bob); ctx.stroke();
       const g = ctx.createRadialGradient(x, SURFACE - 44 + bob, 2, x, SURFACE - 44 + bob, 64);
       g.addColorStop(0, 'rgba(255,190,90,0.85)'); g.addColorStop(1, 'rgba(255,150,50,0)');
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, SURFACE - 44 + bob, 64, 0, 7); ctx.fill();
@@ -429,7 +478,11 @@ function drawSpotProps(ctx, G, spot) {
 // Seated angler with torso, bent legs, both arms on the rod, hat and scarf;
 // planked hull with rim, bow lantern and its reflection on the water.
 function boat(ctx, G) {
-  const t = G.time, bob = G.reduced ? 0 : Math.sin(t * 1.6) * 3.5, tilt = G.reduced ? 0 : Math.sin(t * 1.6 + 0.6) * 0.02;
+  const t = G.time;
+  const surgePull = G.mode === 'duel' && G.duel.state === 'surge' ? 1 : G.mode === 'duel' && G.duel.state === 'warn' ? 0.45 : 0;
+  const land = G.landT > 0 ? Math.sin(Math.min(1, G.landT) * Math.PI) : 0; // catch landing
+  const bob = G.reduced ? 0 : Math.sin(t * 1.6) * 3.5 + surgePull * 3 + land * 5;
+  const tilt = G.reduced ? 0 : Math.sin(t * 1.6 + 0.6) * 0.02 + surgePull * 0.038 - land * 0.045; // bow dips on surge, rolls on landing
   ctx.save(); ctx.translate(150, SURFACE + bob); ctx.rotate(tilt);
   // hull reflection + lantern glow reflection with shimmer streaks
   ctx.globalAlpha = 0.18; ctx.fillStyle = '#0a2436';
@@ -477,7 +530,9 @@ function boat(ctx, G) {
   [-88, -76, -64].forEach(x => { ctx.beginPath(); ctx.moveTo(x, -38); ctx.lineTo(x, -13); ctx.stroke(); });
   if (G.save.ledger.length) drawFish(ctx, SPECIES[G.save.ledger[G.save.ledger.length - 1].sp], -78, -42, 0.55, 1, t, 1, { wiggle: 0.4 });
   // ---- seated angler: legs, coat torso, arms to the rod, head, hat, scarf ----
-  const lean = G.mode === 'duel' ? 0.13 + G.duel.tension / 1100 : 0.04;
+  const lean = G.mode === 'duel'
+    ? -(0.03 + G.duel.tension / 620 + (G.duel.state === 'surge' ? 0.11 : G.duel.state === 'warn' ? 0.05 : 0))
+    : G.mode === 'bite' ? -0.08 : 0.04; // hauling back against the fish
   ctx.save(); ctx.translate(-8, -14); ctx.rotate(lean);
   ctx.lineCap = 'round';
   // far leg then near leg: thigh forward, shin down, boot
@@ -532,33 +587,53 @@ function boat(ctx, G) {
   ctx.beginPath(); ctx.arc(39, -23, 4.8, 0, 7); ctx.fill();
   ctx.restore();
   ctx.restore();
-  // rod (world space so the tip is stable for the line)
-  const bend = G.mode === 'duel' ? G.duel.tension / 100 : G.mode === 'bite' ? 0.55 : 0.12;
-  ctx.strokeStyle = '#4a3016'; ctx.lineWidth = 5; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(176, SURFACE - 34 + bob);
-  ctx.quadraticCurveTo(232, 128 + bend * 26, ROD_TIP.x, ROD_TIP.y + bend * 34);
-  ctx.stroke();
-  ctx.strokeStyle = '#7a5226'; ctx.lineWidth = 2.5;
-  ctx.beginPath(); ctx.moveTo(232, 128 + bend * 26); ctx.quadraticCurveTo(256, 120 + bend * 32, ROD_TIP.x, ROD_TIP.y + bend * 34); ctx.stroke();
+  // ROD BEND (world space): load = tension + surge, tip dragged toward the
+  // fish and down while the blank bows the other way: a deep quadratic arc,
+  // never a straight stick. Tapered segments + line guides along the curve.
+  const load = G.mode === 'duel'
+    ? Math.min(1.15, G.duel.tension / 100 + (G.duel.state === 'surge' ? 0.22 : G.duel.state === 'warn' ? 0.10 : 0))
+    : G.mode === 'bite' ? 0.55 : G.mode === 'lure' ? 0.16 : 0.06;
+  const pullX = G.hooked ? Math.max(-1, Math.min(1, (G.hooked.x - 272) / 600)) : 0.4;
+  const pullY = G.hooked ? Math.max(0, Math.min(1, (G.hooked.y - SURFACE) / 420)) : 0.2;
+  const tremble = G.mode === 'duel' && G.duel.tension > 72 && !G.reduced ? Math.sin(t * 46) * 1.6 : 0;
+  const butt = { x: 176, y: SURFACE - 34 + bob };
+  const tip = { x: ROD_TIP.x + load * (26 + pullX * 22), y: ROD_TIP.y + load * (44 + pullY * 30) + tremble };
+  const ctrl = { x: 226 + load * 6, y: 134 - load * 36 + bob * 0.4 }; // bow grows with load
+  const rodPt = (u) => ({ x: (1-u)*(1-u)*butt.x + 2*(1-u)*u*ctrl.x + u*u*tip.x,
+                          y: (1-u)*(1-u)*butt.y + 2*(1-u)*u*ctrl.y + u*u*tip.y });
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 14; i++) {
+    const a = rodPt(i / 14), b = rodPt((i + 1) / 14);
+    ctx.strokeStyle = i < 5 ? '#4a3016' : '#6a4423';
+    ctx.lineWidth = 6.2 - (i / 14) * 4.4; // taper butt -> tip
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(255,225,180,0.5)'; ctx.lineWidth = 1.4; // top highlight
+  ctx.beginPath(); for (let i = 0; i <= 14; i++) { const q = rodPt(i / 14); i ? ctx.lineTo(q.x, q.y - 1.6) : ctx.moveTo(q.x, q.y - 1.6); } ctx.stroke();
+  for (const u of [0.38, 0.58, 0.76, 0.90, 1]) { // line guides
+    const q = rodPt(u);
+    ctx.strokeStyle = 'rgba(200,212,224,0.75)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(q.x, q.y + 3.2, u === 1 ? 3 : 2.3, 0, 7); ctx.stroke();
+  }
   // cork handle + reel where the hands grip
   ctx.strokeStyle = '#c9a06a'; ctx.lineWidth = 7;
   ctx.beginPath(); ctx.moveTo(168, SURFACE - 28 + bob); ctx.lineTo(190, SURFACE - 40 + bob); ctx.stroke();
   ctx.fillStyle = '#8a94a4'; ctx.beginPath(); ctx.arc(186, SURFACE - 30 + bob, 7, 0, 7); ctx.fill();
   ctx.fillStyle = '#4a5566'; ctx.beginPath(); ctx.arc(186, SURFACE - 30 + bob, 3.2, 0, 7); ctx.fill();
-  return { tipX: ROD_TIP.x, tipY: ROD_TIP.y + bend * 34 };
+  return { tipX: tip.x, tipY: tip.y + 3 };
 }
 
 function bellLure(ctx, x, y, t, glow = 1) {
   const g = ctx.createRadialGradient(x, y, 2, x, y, 44 * glow);
   g.addColorStop(0, 'rgba(255,220,130,0.85)'); g.addColorStop(1, 'rgba(255,200,80,0)');
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 44 * glow, 0, 7); ctx.fill();
-  ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(t * 3) * 0.18);
+  ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(t * 2.7) * 0.34); // pendulum swing
   const bg = ctx.createLinearGradient(-9, 0, 9, 0);
   bg.addColorStop(0, '#b8862a'); bg.addColorStop(0.45, '#ffd97a'); bg.addColorStop(1, '#a8741e');
   ctx.fillStyle = bg;
   ctx.beginPath(); ctx.moveTo(-10, 9); ctx.quadraticCurveTo(-10, -10, 0, -13); ctx.quadraticCurveTo(10, -10, 10, 9); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#8a5f16'; ctx.fillRect(-11, 8, 22, 4);
-  ctx.fillStyle = '#ffeeb0'; ctx.beginPath(); ctx.arc(0, 15, 3.6, 0, 7); ctx.fill();
+  ctx.fillStyle = '#ffeeb0'; ctx.beginPath(); ctx.arc(Math.sin(t * 2.7 - 0.7) * 4.5, 15, 3.6, 0, 7); ctx.fill(); // clapper lags
   ctx.strokeStyle = '#8a5f16'; ctx.lineWidth = 2.4;
   ctx.beginPath(); ctx.arc(0, -15, 4, 0, 7); ctx.stroke();
   ctx.restore();
@@ -572,7 +647,11 @@ export function render(ctx, G) {
   // fish (shadow + revealed)
   for (const f of G.fish) {
     if (f.state === 'hooked' || f.state === 'landed') continue;
-    drawFish(ctx, SPECIES[f.sp], f.x, f.y, f.scale, f.dir, G.time, f.reveal, { phase: f.phase });
+    const swimSpeed = Math.hypot(f.vx || f.dir * f.speed, f.vy || 0);
+    const steerTilt = f.state === 'approach' && G.mode === 'lure'
+      ? Math.max(-0.4, Math.min(0.4, Math.atan2(G.lure.y - f.y, Math.abs(G.lure.x - f.x)) * 0.55)) : 0;
+    drawFish(ctx, SPECIES[f.sp], f.x, f.y, f.scale, f.dir, G.time, f.reveal,
+      { phase: f.phase, speed: swimSpeed, tilt: (f.bank || 0) + steerTilt });
     if (f.reactT > 0 && f.reveal > 0.35) {
       const b = BEHAVIOR[SPECIES[f.sp].behavior];
       const bx = f.x, by = f.y - SPECIES[f.sp].size * f.scale * 0.34 - 20;
@@ -631,15 +710,42 @@ export function render(ctx, G) {
     ctx.strokeStyle = danger ? '#ff5a4a' : 'rgba(255,255,255,0.9)';
     ctx.lineWidth = danger ? 3.2 : 2;
     if (danger) ctx.setLineDash([10, 6]);
-    ctx.beginPath(); ctx.moveTo(tip.tipX, tip.tipY); ctx.quadraticCurveTo(mx, my, target.x, target.y); ctx.stroke();
+    const hot = G.mode === 'duel' && G.duel.tension > 72 && !G.reduced;
+    ctx.beginPath();
+    if (hot) { // line sings/vibrates in the HOT band, amplitude by tension
+      const amp = (G.duel.tension - 72) / 28 * 4.2;
+      for (let i = 0; i <= 28; i++) {
+        const u = i / 28;
+        const qx = (1-u)*(1-u)*tip.tipX + 2*(1-u)*u*mx + u*u*target.x;
+        const qy = (1-u)*(1-u)*tip.tipY + 2*(1-u)*u*my + u*u*target.y;
+        const vib = Math.sin(u * 34 - G.time * 52) * amp * Math.sin(u * Math.PI);
+        i ? ctx.lineTo(qx, qy + vib) : ctx.moveTo(qx, qy);
+      }
+    } else { ctx.moveTo(tip.tipX, tip.tipY); ctx.quadraticCurveTo(mx, my, target.x, target.y); }
+    ctx.stroke();
     ctx.setLineDash([]);
+    // ripple rings where the line pierces the surface
+    if (target.y > SURFACE + 8) {
+      let entryX = target.x;
+      for (let i = 0; i <= 40; i++) {
+        const u = i / 40;
+        const qy = (1-u)*(1-u)*tip.tipY + 2*(1-u)*u*my + u*u*target.y;
+        if (qy >= SURFACE) { entryX = (1-u)*(1-u)*tip.tipX + 2*(1-u)*u*mx + u*u*target.x; break; }
+      }
+      for (let k = 0; k < 3; k++) {
+        const ph = G.reduced ? 0.5 : ((G.time * 0.9 + k / 3) % 1);
+        ctx.strokeStyle = `rgba(255,255,255,${0.55 * (1 - ph)})`; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.ellipse(entryX, SURFACE + 2, 8 + ph * 42, 2.6 + ph * 8, 0, 0, 7); ctx.stroke();
+      }
+    }
     if (G.mode === 'lure' || G.mode === 'cast') {
       bellLure(ctx, G.lure.x, G.lure.y, G.time, G.ringCooldown <= 0 ? 1.15 : 0.8);
       if (G.ringCooldown <= 0) text(ctx, 'RING', G.lure.x, G.lure.y - 34, 13, '#ffe9a8', 'center', 800);
     } else if (G.hookedFish) {
       const f = G.hookedFish, sp = SPECIES[f.sp];
       const thrash = G.mode === 'duel' && G.duel.state === 'surge' ? 2.2 : 1;
-      drawFish(ctx, sp, G.hooked.x, G.hooked.y, f.scale * 1.15, -1, G.time, 1, { phase: f.phase, wiggle: thrash, tilt: Math.sin(G.time * 7) * 0.14 * thrash });
+      drawFish(ctx, sp, G.hooked.x, G.hooked.y, f.scale * 1.15, -1, G.time, 1,
+        { phase: f.phase, wiggle: thrash, beat: thrash > 1 ? 13 : 8, tilt: Math.sin(G.time * 7) * 0.14 * thrash });
       bellLure(ctx, G.hooked.x - sp.size * f.scale * 0.58, G.hooked.y + 6, G.time, 0.8);
       if (G.mode === 'duel') {
         // tension arcs + spray droplets around the fighting fish
@@ -713,10 +819,17 @@ function button(ctx, G, x, y, w, h, action, label, opts = {}) {
 
 function hud(ctx, G) {
   const spot = SPOTS[G.save.spot], phase = PHASES[G.save.phase];
-  chip(ctx, 16, 14, 330, 52);
+  chip(ctx, 16, 14, 442, 52);
   icon(ctx, phase.icon, 44, 40, 26, '#ffd97a');
   text(ctx, spot.name, 66, 32, 20, '#fff', 'left', 800);
   text(ctx, `${phase.name}  ·  cast ${G.save.casts + 1}`, 66, 54, 14, '#bcd8ea', 'left', 600);
+  { // current chip + tide forecast: planning reads at a glance
+    const cur = currentAt(G.save.spot, G.save.phase), fc = tideForecast(G.save.spot, G.save.phase);
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(252, 22); ctx.lineTo(252, 58); ctx.stroke();
+    text(ctx, `Current ${cur.arrow} ${cur.label}`, 264, 32, 15.5, '#a8e8ff', 'left', 800);
+    text(ctx, `Next: ${fc.nextName}, current ${fc.trend}`, 264, 54, 13.5, '#bcd8ea', 'left', 600);
+  }
   // coins / catch / journal
   chip(ctx, W - 416, 14, 400, 52);
   icon(ctx, 'coin', W - 388, 40, 24, '#ffd94a');
@@ -817,9 +930,18 @@ function catchCard(ctx, G) {
   drawFish(ctx, sp, W / 2, y + 118, Math.min(2.1, 300 / sp.size), 1, G.time, 1, { wiggle: 0.7 });
   text(ctx, sp.name, W / 2, y + 196, 30, '#fff', 'center', 800);
   for (let i = 0; i < RARITY[sp.rarity].stars; i++) icon(ctx, 'star', W / 2 - (RARITY[sp.rarity].stars - 1) * 15 + i * 30, y + 228, 24, '#ffd94a');
-  text(ctx, `${RARITY[sp.rarity].name}  ·  ${c.kg.toFixed(2)} kg  ·  ${SPOTS[sp.spot].name}`, W / 2, y + 258, 17, '#bcd8ea', 'center', 600);
-  icon(ctx, 'coin', W / 2 - 58, y + 292, 22, '#ffd94a');
-  text(ctx, `worth ${c.value} coins${c.isNew ? '   ·   NEW journal stamp!' : ''}`, W / 2 - 40, y + 293, 18, '#ffe9a8', 'left', 800);
+  { const gr = GRADES.find(g => g.id === c.grade) || gradeOf(sp, c.kg);
+    const label = gr.id === 'TROPHY' ? 'TROPHY GRADE' : `${gr.label} GRADE`;
+    ctx.font = `800 15px ${FONT}`; const gw = ctx.measureText(label).width + 52;
+    ctx.beginPath(); ctx.roundRect(W / 2 - gw / 2, y + 240, gw, 30, 15);
+    ctx.fillStyle = gr.id === 'TROPHY' ? 'rgba(146,96,20,0.97)' : 'rgba(22,58,84,0.95)'; ctx.fill();
+    ctx.strokeStyle = gr.id === 'TROPHY' ? '#ffd94a' : 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1.6; ctx.stroke();
+    icon(ctx, gr.icon, W / 2 - gw / 2 + 20, y + 255, 18, '#ffd94a');
+    text(ctx, label, W / 2 + 10, y + 256, 15, '#fff3c8', 'center', 800);
+  }
+  text(ctx, `${RARITY[sp.rarity].name}  ·  ${c.kg.toFixed(2)} kg  ·  ${SPOTS[sp.spot].name}`, W / 2, y + 286, 16, '#bcd8ea', 'center', 600);
+  icon(ctx, 'coin', W / 2 - 58, y + 312, 22, '#ffd94a');
+  text(ctx, `worth ${c.value} coins${c.isNew ? '   ·   NEW journal stamp!' : ''}`, W / 2 - 40, y + 313, 18, '#ffe9a8', 'left', 800);
   button(ctx, G, W / 2 - 110, y + h + 16, 220, 46, 'continue', 'Keep fishing', { icon: 'fish' });
 }
 
@@ -842,7 +964,7 @@ function drawPanel(ctx, G) {
 }
 
 function panelShop(ctx, G, x, y, w) {
-  text(ctx, 'Gear changes how you fish: rods reel, bells ring, bait tempts.', x + 28, y + 92, 17, '#bcd8ea');
+  text(ctx, 'Gear changes how you fish: rods reel, bells ring and resist current, bait tempts.', x + 28, y + 92, 17, '#bcd8ea');
   const kinds = [['rod', 'RODS - reel power'], ['bell', 'BELLS - ring reach'], ['bait', 'BAIT - attraction']];
   kinds.forEach(([kind, label], col) => {
     const cx = x + 28 + col * 292;
@@ -868,28 +990,44 @@ function panelJournal(ctx, G, x, y, w) {
     const cx = x + 28 + col * 144, cy = y + 116 + row * 68;
     const rec = G.save.journal[i];
     chip(ctx, cx, cy, 134, 60, rec ? 'rgba(16,48,66,0.92)' : 'rgba(10,26,40,0.85)');
-    drawFish(ctx, sp, cx + 67, cy + 22, Math.min(0.85, 92 / sp.size), 1, 0, rec ? 1 : 0.24, { wiggle: 0 });
+    drawFish(ctx, sp, cx + 67, cy + 21, Math.min(0.78, 84 / sp.size), 1, 0, rec ? 1 : 0,
+      { wiggle: 0, silhouette: !rec });
     if (rec) {
-      text(ctx, sp.name, cx + 67, cy + 47, 11.5, '#fff', 'center', 700);
+      text(ctx, sp.name, cx + 67, cy + 42, 11.5, '#fff', 'center', 700);
+      text(ctx, `best ${rec.bestKg.toFixed(2)} kg x${rec.count}`, cx + 67, cy + 54, 10.5, '#a8c8dc', 'center', 600);
       if (sp.rarity === 'legendary') icon(ctx, 'star', cx + 118, cy + 14, 15, '#ffd94a');
+      if (rec.trophy) icon(ctx, 'crown', cx + 16, cy + 14, 17, '#ffd94a');
     } else {
-      text(ctx, '???', cx + 67, cy + 47, 12, '#7a94a8', 'center', 700);
-      text(ctx, SPOTS[sp.spot].short, cx + 67, cy + 12, 10.5, '#5a7a90', 'center', 700);
+      text(ctx, '???', cx + 67, cy + 44, 12, '#7a94a8', 'center', 700);
+      text(ctx, SPOTS[sp.spot].short, cx + 67, cy + 55, 10, '#5a7a90', 'center', 700);
     }
   });
 }
 
 function panelOrders(ctx, G, x, y, w) {
   text(ctx, 'Harbor orders: land the fish, the bonus pays itself. 18 orders rotate.', x + 28, y + 92, 17, '#bcd8ea');
+  { // tide chart: this spot's current across all four phases, now highlighted
+    const ty = y + 108, fc = tideForecast(G.save.spot, G.save.phase);
+    chip(ctx, x + 28, ty, w - 56, 40, 'rgba(12,36,56,0.92)');
+    text(ctx, 'TIDE', x + 44, ty + 21, 13, '#ffd97a', 'left', 800);
+    PHASES.forEach((ph, i) => {
+      const c = currentAt(G.save.spot, i), cx = x + 96 + i * 156;
+      if (i === G.save.phase) { ctx.beginPath(); ctx.roundRect(cx - 6, ty + 5, 150, 30, 9);
+        ctx.fillStyle = 'rgba(146,96,20,0.85)'; ctx.fill(); }
+      icon(ctx, ph.icon, cx + 10, ty + 20, 16, '#ffd97a');
+      text(ctx, `${ph.name} ${c.arrow} ${c.label}`, cx + 24, ty + 21, 13.5, '#fff', 'left', 700);
+    });
+    text(ctx, `Next: ${fc.nextName}, ${fc.trend}`, x + w - 44, ty + 21, 14.5, '#a8e8ff', 'right', 800);
+  }
   G.save.orders.forEach((o, i) => {
-    const sp = SPECIES[o.sp], cy = y + 128 + i * 128;
-    chip(ctx, x + 28, cy, w - 56, 112, 'rgba(16,44,66,0.92)');
-    drawFish(ctx, sp, x + 130, cy + 56, Math.min(1.5, 170 / sp.size), 1, G.time, 1, { wiggle: 0.5 });
-    text(ctx, `Catch ${o.count} x ${sp.name}`, x + 250, cy + 38, 24, '#fff', 'left', 800);
-    text(ctx, `${SPOTS[sp.spot].name}  ·  active: ${sp.phases.map(p => PHASES[p].name).join(' / ')}  ·  ${BEHAVIOR[sp.behavior].label}`, x + 250, cy + 70, 16, '#a8c8dc');
-    for (let k = 0; k < o.count; k++) icon(ctx, k < o.got ? 'check' : 'fish', x + 264 + k * 34, cy + 94, 20, k < o.got ? '#7ae89a' : '#5a7a90');
-    icon(ctx, 'coin', x + w - 190, cy + 40, 24, '#ffd94a');
-    text(ctx, `+${o.bonus} bonus`, x + w - 168, cy + 41, 22, '#ffe9a8', 'left', 800);
+    const sp = SPECIES[o.sp], cy = y + 160 + i * 112;
+    chip(ctx, x + 28, cy, w - 56, 100, 'rgba(16,44,66,0.92)');
+    drawFish(ctx, sp, x + 130, cy + 50, Math.min(1.5, 170 / sp.size), 1, G.time, 1, { wiggle: 0.5 });
+    text(ctx, `Catch ${o.count} x ${sp.name}`, x + 250, cy + 32, 24, '#fff', 'left', 800);
+    text(ctx, `${SPOTS[sp.spot].name}  ·  active: ${sp.phases.map(p => PHASES[p].name).join(' / ')}  ·  ${BEHAVIOR[sp.behavior].label}`, x + 250, cy + 60, 16, '#a8c8dc');
+    for (let k = 0; k < o.count; k++) icon(ctx, k < o.got ? 'check' : 'fish', x + 264 + k * 34, cy + 84, 20, k < o.got ? '#7ae89a' : '#5a7a90');
+    icon(ctx, 'coin', x + w - 190, cy + 34, 24, '#ffd94a');
+    text(ctx, `+${o.bonus} bonus`, x + w - 168, cy + 35, 22, '#ffe9a8', 'left', 800);
   });
 }
 
@@ -907,7 +1045,15 @@ function panelLedger(ctx, G, x, y, w) {
     ctx.fillStyle = tagCol; ctx.fill();
     icon(ctx, 'star', x + 442, cy + 18, 14, '#fff3c8');
     text(ctx, RARITY[sp.rarity].name, x + 456, cy + 19, 13.5, '#fff', 'left', 800);
-    text(ctx, `${c.kg.toFixed(2)} kg`, x + 560, cy + 19, 15, '#a8c8dc');
+    { const gr = GRADES.find(g => g.id === c.grade) || gradeOf(sp, c.kg);
+      const gw = gr.id === 'TROPHY' ? 104 : 52;
+      ctx.beginPath(); ctx.roundRect(x + 548, cy + 6, gw, 24, 12);
+      ctx.fillStyle = gr.id === 'TROPHY' ? 'rgba(146,96,20,0.97)' : 'rgba(22,58,84,0.95)'; ctx.fill();
+      if (gr.id === 'TROPHY') { ctx.strokeStyle = '#ffd94a'; ctx.lineWidth = 1.4; ctx.stroke(); }
+      icon(ctx, gr.icon, x + 548 + 16, cy + 18, 15, '#ffd94a');
+      text(ctx, gr.label, x + 548 + gw / 2 + 8, cy + 19, 13, '#fff3c8', 'center', 800);
+    }
+    text(ctx, `${c.kg.toFixed(2)} kg`, x + 668, cy + 19, 15, '#a8c8dc');
     icon(ctx, 'coin', x + w - 150, cy + 18, 18, '#ffd94a');
     text(ctx, `${c.value}`, x + w - 132, cy + 19, 17, '#ffe9a8', 'left', 800);
   });
@@ -924,14 +1070,16 @@ function panelHelp(ctx, G, x, y, w) {
     ['Hook', 'On BITE!, press Space / Click fast. Under 0.35s is a PERFECT hook: combo up.'],
     ['Reel', 'HOLD Space / mouse to reel. Keep tension in the GREEN band. Surges are'],
     ['', 'telegraphed 0.6s ahead: RELEASE through the surge or the line snaps.'],
-    ['World', '6 spots, 36 species, 4 day phases. Species keep their own hours and depths.'],
-    ['', 'Sell the crate, finish orders, buy gear, unlock deeper water.'],
+    ['World', '6 spots, 36 species, 4 phases, 6 currents. The current pushes your bell'],
+    ['', 'and the fish: steer against it. Heavy bells and rich bait counter drift.'],
+    ['Grades', 'Every catch grades S / M / L / TROPHY by weight. Trophy pays +35% and'],
+    ['', 'crowns the journal. The tide chart forecasts the next phase current.'],
     ['Keys', '1-6 spots · Space ring/hook/reel · Tab + Enter buttons · M mute'],
     ['', 'Esc pause/close · H help · Arrows aim and steer the bell'],
   ];
   lines.forEach(([k, v], i) => {
-    text(ctx, k, x + 40, y + 130 + i * 34, 17, '#ffd97a', 'left', 800);
-    text(ctx, v, x + 150, y + 130 + i * 34, 17, '#eaf6ff');
+    text(ctx, k, x + 40, y + 122 + i * 30, 16.5, '#ffd97a', 'left', 800);
+    text(ctx, v, x + 150, y + 122 + i * 30, 16.5, '#eaf6ff');
   });
 }
 
@@ -939,8 +1087,8 @@ function titleScreen(ctx, G) {
   ctx.fillStyle = 'rgba(4,14,24,0.38)'; ctx.fillRect(0, 0, W, H);
   text(ctx, 'TIDEBELL', W / 2, 128, 92, '#fff', 'center', 900);
   text(ctx, 'Ring the deep. Read the surge.', W / 2, 182, 26, '#ffe9a8', 'center', 700);
-  chip(ctx, W / 2 - 330, 216, 660, 52, 'rgba(8,24,38,0.85)');
-  text(ctx, '36 species  ·  6 spots  ·  4 day phases  ·  12 gear  ·  18 orders', W / 2, 243, 21, '#eaf6ff', 'center', 800);
+  chip(ctx, W / 2 - 410, 216, 820, 52, 'rgba(8,24,38,0.85)');
+  text(ctx, '36 species  ·  6 spots  ·  6 currents  ·  4 size grades  ·  12 gear  ·  18 orders', W / 2, 243, 20, '#eaf6ff', 'center', 800);
   button(ctx, G, W / 2 - 130, 300, 260, 58, 'play', 'Start fishing', { icon: 'bell', size: 21, fill: 'rgba(146,96,20,0.96)' });
   text(ctx, 'Click / Space: cast + ring + hook · Hold: reel · M mute · H help', W / 2, 392, 16, 'rgba(255,255,255,0.85)', 'center', 600);
 }
