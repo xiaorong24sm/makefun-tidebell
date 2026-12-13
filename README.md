@@ -20,7 +20,13 @@ TROPHY by weight percentile) · **20 gear items** (8 rods + 4 bells + 8 baits, e
 **24 rotating harbor orders** · **24 medals** (first legendary, trophy x5,
 journal 12/24/36/48, combo x8, Golden Hour 1000, shy whisperer, night owl,
 current rider, order master, perfect hooks, feint reader, all 8 spots and
-more, each a real tracked counter with live progress) · a date-seeded
+more, each a real tracked counter with live progress) · **24 Harbor Tales**
+(field-note commentary unlocked by real tracked events: journal 6/18/30/42,
+one whole spot, trophy-crowned and legendary species, shy/bold/night/phase/
+current catches, orders, Daily Tides, perfect hooks, combo x6, Golden Hour
+par 500, sales, gear, spots, medals) · **collection 96 = 48 species stamps +
+24 medals + 24 tales**, with live completion % in the HUD, journal, medals
+and tales panels and a spec strip along the bottom of every screen · a date-seeded
 **Daily Tide** target in water you have unlocked (species + spot + phase,
 bonus once per local day) ·
 a 90-second **Golden Hour** scored mode with combo multiplier. Every number
@@ -37,8 +43,10 @@ for two seconds, and rich bait makes fish hold against the flow. The tide foreca
 you the next phase and whether the current is easing or building. Every catch
 grades S / M / L / TROPHY: the grade rides on the catch card and ledger, a
 trophy pays a +35% bonus and crowns its journal entry beside your best weight.
-Sell the day's crate from the ledger, finish orders and the Daily Tide for
-bonus coins, chase the 24 medals in their panel, buy gear
+Sell the day's crate from the ledger (the settlement total is priced on the
+panel and on every catch banner: +N coins, TROPHY +35%, NEW STAMP), finish
+orders and the Daily Tide for bonus coins, chase the 24 medals and 24 Harbor
+Tales in their panels, buy gear
 that changes the rules, not just power: Swift Reel (+25% reel, hotter tension),
 Sonarwood (ring +35%), Tension Sage (green band to 86), Surge Anchor (surge -6%, run -15%), Crit Hook (perfect window x2, combo +2), Deepcaller (deep fish gather,
 +25% value), Legend Bane (fish tire from 10s); Echo Bell (reveal lasts twice
@@ -93,8 +101,8 @@ plucked loop that changes with the day phase. Reduced-motion is respected.
 Static files under `game/`, no build step, no network, no libraries — hand-rolled
 Canvas 2D in ES modules split by responsibility:
 
-- `game/src/data.js` — 8 spots + currents, 48 species, 20 gear, 24 orders, 24 medals, 4 phases, targeting tips
-- `game/src/sim.js` — seeded RNG, size grades, currents/tide, pricing, spawn weights, the tension duel, medal progress, Daily Tide
+- `game/src/data.js` — 8 spots + currents, 48 species, 20 gear, 24 orders, 24 medals, 24 Harbor Tales, 4 phases, targeting tips
+- `game/src/sim.js` — seeded RNG, size grades, currents/tide, pricing, spawn weights, the tension duel, medal/tale progress, collection %, Daily Tide
 - `game/src/render.js` — scenery, procedural fish, HUD, panels
 - `game/src/audio.js` — synthesized sound and music
 - `game/src/save.js` — save shape and localStorage persistence
