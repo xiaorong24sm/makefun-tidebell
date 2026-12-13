@@ -1,4 +1,3 @@
-// Save shape + persistence; deserialize() hardens every field.
 import { GEAR, SPECIES, MEDALS } from './data.js';
 import { gradeOf } from './sim.js';
 
@@ -10,13 +9,13 @@ export function freshSave() {
     unlocked: [true, false, false, false, false, false, false, false],
     owned: ['rod1', 'bel1', 'bai1'],
     equipped: { rod: 'rod1', bell: 'bel1', bait: 'bai1' },
-    journal: {},            // species index -> { count, bestKg, trophy }
-    ledger: [],             // unsold catch: { sp, kg, value, grade }
-    orderCursor: 0,         // next order to deal
-    orders: [],             // active: { sp, count, bonus, got }
+    journal: {},
+    ledger: [],
+    orderCursor: 0,
+    orders: [],
     totalCaught: 0, bestGolden: 0, muted: false, volume: 0.8,
-    medals: [],             // unlocked medal ids (data.js MEDALS)
-    daily: { date: '' },    // Daily Tide last claimed, local YYYY-MM-DD
+    medals: [],
+    daily: { date: '' },
     stats: { legendary: 0, trophy: 0, shy: 0, bold: 0, rare: 0, night: 0, strong: 0,
       orders: 0, sold: 0, perfect: 0, feint: 0, combo: 1, goldenFish: 0, daily: 0,
       visited: [0], phases: [] },
@@ -49,8 +48,8 @@ export function deserialize(text) {
     out.muted = !!raw.muted;
     out.volume = Math.max(0, Math.min(1, fin(raw.volume, 0.8)));
     out.unlocked = Array.isArray(raw.unlocked)
-      ? [true, ...[1, 2, 3, 4, 5, 6, 7].map(i => !!raw.unlocked[i])] : base.unlocked; // old 6-spot saves: new spots start locked
-    if (!out.unlocked[out.spot]) out.spot = 0;   // never wake up in locked water
+      ? [true, ...[1, 2, 3, 4, 5, 6, 7].map(i => !!raw.unlocked[i])] : base.unlocked;
+    if (!out.unlocked[out.spot]) out.spot = 0;
     const known = new Set(GEAR.map(g => g.id));
     out.owned = Array.isArray(raw.owned) ? [...new Set(raw.owned.filter(id => known.has(id)))] : [];
     for (const id of base.owned) if (!out.owned.includes(id)) out.owned.push(id);
@@ -66,7 +65,6 @@ export function deserialize(text) {
         if (!spOk(k) || !v || typeof v !== 'object') continue;
         const sp = +k;
         const bestKg = Math.max(0, fin(v.bestKg, 0));
-        // old saves have no trophy flag: derive it from the best weight.
         out.journal[sp] = { count: intIn(v.count, 1, 1e6, 1), bestKg,
           trophy: !!v.trophy || (bestKg > 0 && gradeOf(SPECIES[sp], bestKg).id === 'TROPHY') };
       }
@@ -74,15 +72,13 @@ export function deserialize(text) {
     out.ledger = Array.isArray(raw.ledger) ? raw.ledger
       .filter(c => c && spOk(c.sp) && fin(c.kg, 0) > 0 && fin(c.value, 0) > 0)
       .map(c => { const sp = intIn(c.sp, 0, SPECIES.length - 1, 0), kg = +(+c.kg).toFixed(2);
-        // old saves have no grade: recompute it from species + weight.
         const grade = ['S', 'M', 'L', 'TROPHY'].includes(c.grade) ? c.grade : gradeOf(SPECIES[sp], kg).id;
         return { sp, kg, value: intIn(c.value, 1, 1e7, 1), grade }; })
       .slice(-60) : [];
     const medalIds = new Set(MEDALS.map(m => m.id));
     out.medals = Array.isArray(raw.medals) ? [...new Set(raw.medals.filter(id => medalIds.has(id)))] : [];
     out.daily = { date: raw.daily && /^\d{4}-\d{2}-\d{2}$/.test(raw.daily.date) ? raw.daily.date : '' };
-    { // medal counters: sanitize each; pre-medal saves derive what the journal
-      // pre-medal saves derive counters the journal proves.
+    {
       const rs = raw.stats && typeof raw.stats === 'object' && !Array.isArray(raw.stats) ? raw.stats : null;
       const st = { ...base.stats };
       for (const k of ['legendary', 'trophy', 'shy', 'bold', 'rare', 'night', 'strong', 'orders',

@@ -1,4 +1,3 @@
-// Pure game logic: seeded RNG, catch pricing, the tension duel, order rotation.
 import { SPECIES, RARITY, ORDERS, GEAR, SPOTS, PHASES, MEDALS } from './data.js';
 
 export function makeRng(seed) {
@@ -10,19 +9,30 @@ export function makeRng(seed) {
   return next;
 }
 
-// Distinct gear mechanisms (data.js fx): one rule change per rod/bait.
 export const FX = { swift:{reel:1.25,tension:1.05}, sonar:{ring:1.35}, sage:{green:86},
-  anchor:{surge:0.85,run:0.7}, crit:{crit:2,combo:2}, deep:{deep:1}, bane:{fatigue:10},
+  anchor:{surge:0.94,run:0.85}, crit:{crit:2,combo:2}, deep:{deep:1}, bane:{fatigue:10},
+  brass:{}, echo:{reveal:2}, lull:{calm:1}, tide:{drift:1.8,pulse:2},
   glow:{night:1}, honey:{curious:1}, blood:{bold:1}, still:{shy:1},
   luck:{luck:1,size:0.25}, feast:{size:0.5}, charm:{charm:1} };
+export const revealRate = (bellFx, power = 1) => 1 / (5.5 * power * (fxMods(bellFx).reveal || 1));
+export const calmRadius = (behavior, bellFx) =>
+  (behavior === 'shy' ? 125 : 78) * (fxMods(bellFx).calm ? 1.55 : 1);
+export function ringReaction(behavior, dist, bellFx, baitFx) {
+  if (behavior === 'curious' || behavior === 'bold') return 'approach';
+  if (behavior === 'shy') return fxMods(bellFx).calm || baitFx === 'still' ? 'approach' : 'flee';
+  return dist < (fxMods(bellFx).calm ? 230 : 150) ? 'approach' : 'stay';
+}
+export const driftVx = (vx, bellFx, tideT = 0) => {
+  const m = fxMods(bellFx);
+  return tideT > 0 && m.pulse ? -vx * 0.6 : vx / (m.drift || 1);
+};
 export const fxMods = (fx) => FX[fx] || {};
 export const gearFx = (id) => (GEAR.find(g => g.id === id) || {}).fx || '';
 export function rollWeight(sp, rng, bias = 0) {
-  const t = Math.pow(rng(), Math.max(0.7, 1.6 - bias)); // feast/luck: bigger grades
+  const t = Math.pow(rng(), Math.max(0.7, 1.6 - bias));
   return +(sp.kg[0] + (sp.kg[1] - sp.kg[0]) * t).toFixed(2);
 }
 
-// ---- size grades: S / M / L / TROPHY by weight percentile in the species range.
 export const GRADES = [
   { id: 'S', label: 'S', name: 'Small', mult: 1.00, icon: 'fish' },
   { id: 'M', label: 'M', name: 'Medium', mult: 1.05, icon: 'fish' },
@@ -39,14 +49,13 @@ export function catchValue(sp, kg, mul = 1) {
   return Math.max(3, Math.round(RARITY[sp.rarity].base * (0.55 + 0.75 * (kg / mid)) * gradeOf(sp, kg).mult * mul));
 }
 
-// ---- currents + tide ---
-export const TIDE_FACTOR = [0.80, 0.55, 1.00, 1.15]; // Dawn Noon Dusk Night
+export const TIDE_FACTOR = [0.80, 0.55, 1.00, 1.15];
 export function currentAt(spotIdx, phaseIdx, bellPower = 1, baitPower = 1) {
   const spot = SPOTS[Math.max(0, Math.min(SPOTS.length - 1, spotIdx | 0))];
   const phase = ((phaseIdx | 0) % 4 + 4) % 4;
   const [dir, strength] = spot.cur;
   const flow = strength * TIDE_FACTOR[phase];
-  const vx = dir * flow * 46 / (0.75 + 0.25 * Math.max(0.2, bellPower)); // lure drift px/s
+  const vx = dir * flow * 46 / (0.75 + 0.25 * Math.max(0.2, bellPower));
   const fishVx = dir * flow * 46 * 0.38 / (0.80 + 0.20 * Math.max(0.2, baitPower));
   const label = flow < 0.35 ? 'gentle' : flow < 0.65 ? 'moderate' : 'strong';
   return { dir, strength, flow, vx, fishVx, label, arrow: dir > 0 ? '\u2192' : '\u2190' };
@@ -58,25 +67,20 @@ export function tideForecast(spotIdx, phaseIdx) {
   return { phase, next, nextName: PHASES[next].name, trend,
     current: currentAt(spotIdx, phase), nextCurrent: currentAt(spotIdx, next) };
 }
-// Drift a point with the current, always clamped inside bounds (never OOB).
 export function applyDrift(x, y, vx, dt, bounds) {
   return { x: Math.max(bounds.x0, Math.min(bounds.x1, x + vx * dt)),
            y: Math.max(bounds.y0, Math.min(bounds.y1, y)) };
 }
-// Sonar ring hit test, safe when the ring centre sits at surface/bed edge.
 export const ringHits = (dist, r, max) => dist <= max && Math.abs(dist - r) < 34;
-// A fish can only bite in open lure play: never while a menu/pause is up.
 export const canBite = (mode, panel, paused) => mode === 'lure' && !panel && !paused;
 
-// Weighted spawn: bait lifts rare; legendary attraction saturates (~1.13x).
 export function pickSpecies(spotIdx, phaseIdx, baitPower, rng, opts = {}) {
   const pool = SPECIES.map((sp, i) => ({ sp, i })).filter(({ sp }) => sp.spot === spotIdx);
   const legMult = 1 + 0.10 * Math.max(0, baitPower - 1);
   let total = 0, spill = 0;
   const weights = pool.map(({ sp, i }) => {
     let w = RARITY[sp.rarity].weight;
-    if (!sp.phases.includes(phaseIdx)) w *= sp.rarity === 'legendary' ? 0.03 : 0.12; // off-hours scarce, legendaries near-absent
-    // gear mechanisms reshape the pool, legendary cap below still applies
+    if (!sp.phases.includes(phaseIdx)) w *= sp.rarity === 'legendary' ? 0.03 : 0.12;
     if (opts.rodFx === 'deep' && sp.rarity !== 'legendary' && sp.depth === 2) w *= 1.8;
     if (opts.baitFx === 'glow' && phaseIdx === 3 && sp.rarity !== 'common') w *= 1.6;
     if (opts.baitFx === 'honey' && sp.rarity !== 'legendary' && sp.behavior === 'curious') w *= 2.0;
@@ -89,7 +93,6 @@ export function pickSpecies(spotIdx, phaseIdx, baitPower, rng, opts = {}) {
     total += w; return w;
   });
   pool.forEach(({ sp }, k) => { if (sp.rarity === 'rare') { weights[k] += spill; total += spill; } });
-  // legendary share capped at 1.6%/fish; excess goes to rare.
   const legK = pool.findIndex(({ sp }) => sp.rarity === 'legendary');
   const capW = 0.016 / 0.984 * (total - weights[legK]);
   if (weights[legK] > capW) {
@@ -101,12 +104,10 @@ export function pickSpecies(spotIdx, phaseIdx, baitPower, rng, opts = {}) {
   return pool[pool.length - 1].i;
 }
 
-// Spawn variety: at least 3 species on screen.
 export function ensureVariety(indices, spotIdx, phaseIdx) {
   const out = [...indices];
   const present = new Set(out);
   if (present.size >= 3) return out;
-  // variety never injects the legendary.
   const rank = { common: 0, fine: 1, rare: 2, legendary: 3 };
   const missing = SPECIES.map((sp, i) => ({ sp, i }))
     .filter(({ sp, i }) => sp.spot === spotIdx && !present.has(i) && sp.rarity !== 'legendary')
@@ -123,13 +124,12 @@ export function ensureVariety(indices, spotIdx, phaseIdx) {
   return out;
 }
 
-// ---- tension duel: calm -> warn (0.6s) -> surge; feints, inertia, fatigue ---
 export function newDuel(sp, rodPower, startDist = 1, currentVx = 0, rodFx = '') {
   return {
     sp, rodPower, m: fxMods(rodFx), dist: startDist, tension: 30, vel: 0, state: 'calm', tState: 0, t: 0, fatigue: 0,
     calmFor: 1.4, slack: 0, result: null, surgeDir: 1,
     big: false, power: 1, feint: false, feintT: 0, nextBig: false, warns: 0,
-    current: Math.max(-60, Math.min(60, currentVx || 0)), // + pushes fish away
+    current: Math.max(-60, Math.min(60, currentVx || 0)),
   };
 }
 
@@ -138,8 +138,7 @@ export function stepDuel(d, holding, dt, rng) {
   d.tState += dt;
   d.t = (d.t || 0) + dt;
   d.feintT = Math.max(0, d.feintT - dt);
-  // fatigue after 15s: fight decays, fish gives line (TIRING).
-  d.fatigue = Math.max(0, Math.min(1, (d.t - ((d.m && d.m.fatigue) || 15)) / 6)); // Legend Bane: 10s
+  d.fatigue = Math.max(0, Math.min(1, (d.t - ((d.m && d.m.fatigue) || 15)) / 6));
   const fight = d.sp.fight * (1 - 0.55 * d.fatigue);
   if (d.state === 'calm' && d.tState >= d.calmFor) {
     d.state = 'warn'; d.tState = 0; d.warns++;
@@ -147,12 +146,11 @@ export function stepDuel(d, holding, dt, rng) {
     d.big = forcedBig || rng() < 0.30 + fight * 0.18;
     d.power = d.big ? 1.30 + fight * 0.25 : 0.72 + fight * 0.20;
     const feintP = (d.sp.rarity === 'legendary' || d.sp.rarity === 'rare' ? 0.30 : 0) * (1 - 0.7 * d.fatigue);
-    // first warn is always honest; the post-feint BIG warn never feints again
     d.feint = !forcedBig && d.warns > 1 && rng() < feintP;
     if (d.feint) { d.big = false; d.power = 0.72 + fight * 0.20; }
   } else if (d.state === 'warn' && d.tState >= 0.6) {
     d.tState = 0;
-    if (d.feint) { // fake-out: label it, then the real BIG surge follows fast
+    if (d.feint) {
       d.state = 'calm'; d.feint = false; d.feintT = 0.9; d.nextBig = true; d.feintSeen = true;
       d.calmFor = 0.55 + rng() * 0.35;
     } else {
@@ -167,18 +165,16 @@ export function stepDuel(d, holding, dt, rng) {
   const rodEff = Math.sqrt(d.rodPower);
   let target;
   if (holding) {
-    const eff = d.tension > ((d.m && d.m.green) || 78) ? 0.45 : 1; // Sage: green to 86
-    d.dist -= dt * 0.185 * (0.82 + 0.18 * d.rodPower) * eff * (1 + 0.55 * d.fatigue) * ((d.m && d.m.reel) || 1); // Swift +25%
-    target = (20 + fight * 24 + (surging ? (40 + fight * 48) * d.power * ((d.m && d.m.surge) || 1) : 0)) / Math.pow(rodEff, 0.35) * ((d.m && d.m.tension) || 1); // Anchor surge -15%, Swift hotter
+    const eff = d.tension > ((d.m && d.m.green) || 78) ? 0.45 : 1;
+    d.dist -= dt * 0.185 * (0.82 + 0.18 * d.rodPower) * eff * (1 + 0.55 * d.fatigue) * ((d.m && d.m.reel) || 1);
+    target = (20 + fight * 24 + (surging ? (40 + fight * 48) * d.power * ((d.m && d.m.surge) || 1) : 0)) / Math.pow(rodEff, 0.35) * ((d.m && d.m.tension) || 1);
   } else {
     target = -46;
-    if (surging) d.dist += dt * (0.045 + fight * 0.075) * (d.big ? 1.25 : 0.9) * ((d.m && d.m.run) || 1); // Anchor holds the run -30%
-    else d.dist += dt * 0.006;                              // gentle drift away
+    if (surging) d.dist += dt * (0.045 + fight * 0.075) * (d.big ? 1.25 : 0.9) * ((d.m && d.m.run) || 1);
+    else d.dist += dt * 0.006;
   }
-  // tension inertia: velocity lags the target rate.
   const tau = 0.04 + fight * 0.08;
   d.vel += (target - d.vel) * (1 - Math.exp(-dt / tau));
-  // current carries the hooked fish; holding checks it.
   d.dist += d.current * dt * 0.00028 * (holding ? 0.35 : 1);
   d.tension = Math.max(0, Math.min(112, d.tension + d.vel * dt));
   if (d.tension < 8) { d.slack += dt; } else d.slack = Math.max(0, d.slack - dt * 2);
@@ -189,7 +185,6 @@ export function stepDuel(d, holding, dt, rng) {
   return d;
 }
 
-// ---- medals + Daily Tide ---
 export function medalValue(save, stat) {
   const s = (save && save.stats) || {};
   if (stat === 'caught') return save.totalCaught || 0;
@@ -205,7 +200,6 @@ export function medalProgress(save, medal) {
   const raw = Math.max(0, Math.floor(medalValue(save, medal.stat)) || 0);
   return { value: Math.min(raw, medal.target), raw, target: medal.target, done: raw >= medal.target };
 }
-// Award every newly-earned medal exactly once; returns the fresh ones.
 export function awardMedals(save) {
   if (!Array.isArray(save.medals)) save.medals = [];
   const fresh = [];
@@ -213,7 +207,6 @@ export function awardMedals(save) {
     if (!save.medals.includes(m.id) && medalProgress(save, m).done) { save.medals.push(m.id); fresh.push(m); }
   return fresh;
 }
-// Daily Tide: one date-seeded target (species + its home spot + a phase it is
 export function localDateStr(d = new Date()) {
   const p = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
@@ -222,7 +215,6 @@ export function dailyTide(dateStr, unlocked) {
   let h = 2166136261;
   for (const ch of String(dateStr)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
   const rng = makeRng(h >>> 0);
-  // Seeded among unlocked spots only; unknown/empty save = first spot.
   const open0 = Array.isArray(unlocked)
     ? unlocked.map((u, i) => u && i < SPOTS.length ? i : -1).filter(i => i >= 0) : [];
   const open = open0.length ? open0 : [0];
@@ -245,10 +237,8 @@ export function claimDaily(save, spIdx, spotIdx, phaseIdx, dateStr) {
   return { ok: true, bonus: daily.bonus, daily };
 }
 
-// Orders rotate deterministically: three active, completing one deals the next.
 export function orderAt(n) { return ORDERS[((n % ORDERS.length) + ORDERS.length) % ORDERS.length]; }
 
-// ---- economy + input guards (pure, so double-clicks are testable) ---
 export function buyGear(save, gearId) {
   const g = GEAR.find(x => x.id === gearId);
   if (!g) return { ok: false, reason: 'unknown' };
@@ -262,7 +252,6 @@ export function equipGear(save, gearId) {
   if (!g || !save.owned.includes(g.id)) return { ok: false, reason: 'unowned' };
   save.equipped[g.kind] = g.id; return { ok: true, reason: 'equipped', gear: g };
 }
-// Sell once: an empty crate pays 0 and reports 'empty', never double-pays.
 export function sellLedger(save) {
   const total = save.ledger.reduce((a, c) => a + c.value, 0);
   if (!save.ledger.length || total <= 0) { save.ledger = []; return { ok: false, reason: 'empty', total: 0 }; }
@@ -277,19 +266,15 @@ export function unlockSpot(save, i) {
   save.coins -= spot.unlock; save.unlocked[i] = true;
   return { ok: true, reason: 'unlocked', spot };
 }
-// Panels and menus must never freeze a bite or a duel mid-surge.
 export const canOpenPanel = (mode) => mode !== 'duel' && mode !== 'bite';
-// Golden Hour expiry defers until the duel resolves.
 export const goldenExpired = (golden, mode) =>
   !!golden && golden.t <= 0 && mode !== 'duel' && mode !== 'bite' && mode !== 'caught';
-// Keyboard focus ring over the on-screen buttons (Tab / Shift+Tab, Enter fires).
 export function nextFocus(idx, len, dir) {
   if (!len) return -1;
   if (idx < 0 || idx >= len) return dir > 0 ? 0 : len - 1;
   return (idx + dir + len) % len;
 }
 
-// Toast queue: cap 3, newest medal first, stale non-medals drop.
 export function queueToast(q, item) {
   if (q.some(x => x.text === item.text)) return q;
   item.age = 0;

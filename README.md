@@ -16,7 +16,7 @@ hold to reel, release through the telegraphed surge, keep the needle in the gree
 **48 species = 8 spots x 6 species** (one legendary per spot) · **4 day phases**
 (Dawn / Noon / Dusk / Night, species keep their own hours) · **8 spot currents**
 (one per spot, strength scaled by phase) · **4 size grades** (S / M / L /
-TROPHY by weight percentile) · **20 gear items** (8 rods + 4 bells + 8 baits, each rod/bait a distinct mechanism) ·
+TROPHY by weight percentile) · **20 gear items** (8 rods + 4 bells + 8 baits, each a distinct mechanism) ·
 **24 rotating harbor orders** · **24 medals** (first legendary, trophy x5,
 journal 12/24/36/48, combo x8, Golden Hour 1000, shy whisperer, night owl,
 current rider, order master, perfect hooks, feint reader, all 8 spots and
@@ -32,20 +32,22 @@ twin falls), Paper Moon Bay (pale moonlit shallows, origami boats, silver
 fish) — each with its own palette, scenery, depth bands, species, and
 current. The current (arrow + gentle/moderate/strong chip, drifting streaks in
 the water) pushes your bell and the fish; steering against it is part of the
-skill, a heavier bell resists the drift, and rich bait makes fish hold against
-the flow. The tide forecast in the spot chip and the tide chart in Orders tell
+skill, the Tide Bell resists the drift and its ring pushes the current back
+for two seconds, and rich bait makes fish hold against the flow. The tide forecast in the spot chip and the tide chart in Orders tell
 you the next phase and whether the current is easing or building. Every catch
 grades S / M / L / TROPHY: the grade rides on the catch card and ledger, a
 trophy pays a +35% bonus and crowns its journal entry beside your best weight.
 Sell the day's crate from the ledger, finish orders and the Daily Tide for
 bonus coins, chase the 24 medals in their panel, buy gear
 that changes the rules, not just power: Swift Reel (+25% reel, hotter tension),
-Sonarwood (ring +35%), Tension Sage (green band to 86), Surge Anchor (surge -15%, run -30%), Crit Hook (perfect window x2, combo +2), Deepcaller (deep fish gather,
-+25% value), Legend Bane (fish tire from 10s); Glow Worm (night attraction),
-Honey Moth (curious approach faster), Blood Shrimp (bold charge), Stillwater
-Seed (shy fish stay calm), Luck Pearl (rare/trophy luck), Feast Cake (bigger
-grades), Species Charm (draws Daily/order species) — plus Willow/Crumb starters
-and 4 bells. Equipped rod + bait show in the HUD chip,
+Sonarwood (ring +35%), Tension Sage (green band to 86), Surge Anchor (surge -6%, run -15%), Crit Hook (perfect window x2, combo +2), Deepcaller (deep fish gather,
++25% value), Legend Bane (fish tire from 10s); Echo Bell (reveal lasts twice
+as long), Lull Bell (shy fish stay calm in the ring, lazy fish wake from
+farther), Tide Bell (drift resisted, ring pushes the current back); Glow Worm
+(night attraction), Honey Moth (curious approach faster), Blood Shrimp (bold
+charge), Stillwater Seed (shy fish stay calm), Luck Pearl (rare/trophy luck),
+Feast Cake (bigger grades), Species Charm (draws Daily/order species) — plus
+Willow/Brass/Crumb starters. Equipped rod + bell + bait show in the HUD chip,
 and stamp all 48 silhouettes into the journal. Progress saves locally.
 
 ## How to play

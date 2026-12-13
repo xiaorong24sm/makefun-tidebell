@@ -1,4 +1,3 @@
-// Synthesized WebAudio: bell, water, reel, creak, fanfare, phase music.
 export class AudioEngine {
   constructor() {
     this.ctx = null; this.master = null; this.muted = false; this.volume = 0.8;
@@ -55,7 +54,6 @@ export class AudioEngine {
     lfo.connect(lg).connect(g.gain);
     src.connect(f).connect(g).connect(this.master); src.start(); lfo.start();
   }
-  // The bell: inharmonic partials, long shimmer. Bigger bells ring lower.
   bell(power = 1) {
     const base = 1180 / Math.sqrt(power);
     [[1, 0.20, 1.6], [2.02, 0.12, 1.1], [2.94, 0.07, 0.7], [4.2, 0.04, 0.45], [0.5, 0.08, 1.9]]
@@ -72,7 +70,7 @@ export class AudioEngine {
   }
   reelClick() { this.noise(0.03, { gain: 0.045, freq: 2600, q: 3 }); }
   surgeWarn(big) { const f = big ? 392 : 520; this.tone(f, 0.14, { type: 'square', gain: 0.045 }); this.tone(f, 0.14, { type: 'square', gain: 0.045, delay: 0.18 }); if (big) this.tone(f, 0.16, { type: 'square', gain: 0.05, delay: 0.36 }); }
-  feint() { this.tone(660, 0.12, { type: 'triangle', gain: 0.05, slide: -260 }); } // fake-out: pitch falls away
+  feint() { this.tone(660, 0.12, { type: 'triangle', gain: 0.05, slide: -260 }); }
   snap() { this.noise(0.12, { gain: 0.2, freq: 3200, q: 1 }); this.tone(220, 0.4, { gain: 0.12, slide: -140 }); }
   coin() { this.tone(1568, 0.1, { type: 'triangle', gain: 0.1 }); this.tone(2093, 0.22, { type: 'triangle', gain: 0.1, delay: 0.07 }); }
   fanfare(legendary) {
@@ -80,7 +78,6 @@ export class AudioEngine {
     if (legendary) { this.bell(2); [1319, 1568].forEach((f, i) => this.tone(f, 0.5, { type: 'triangle', gain: 0.12, delay: 0.4 + i * 0.12 })); }
   }
   ui() { this.tone(740, 0.06, { type: 'triangle', gain: 0.05 }); }
-  // Rising creak while the line is loaded; call every frame with tension 0..100.
   creak(tension, holding) {
     if (!this.ctx) return;
     if (!this.creakOsc) {
@@ -95,15 +92,14 @@ export class AudioEngine {
     this.creakGain.gain.setTargetAtTime(target, t, 0.06);
     this.creakOsc.frequency.setTargetAtTime(90 + tension * 2.4, t, 0.06);
   }
-  // Generative plucked loop; scale/mood shifts with the day phase.
   musicTick(now) {
     if (!this.ctx || this.muted) return;
     if (now < this.nextNote) return;
     const scales = [
-      [262, 294, 330, 392, 440, 523],       // dawn: warm pentatonic
-      [294, 330, 370, 440, 494, 587],       // noon: brighter
-      [247, 294, 330, 370, 440, 494],       // dusk: wistful
-      [220, 262, 294, 349, 392, 440],       // night: low and sparse
+      [262, 294, 330, 392, 440, 523],
+      [294, 330, 370, 440, 494, 587],
+      [247, 294, 330, 370, 440, 494],
+      [220, 262, 294, 349, 392, 440],
     ];
     const scale = scales[this.phase] || scales[0];
     const step = [0, 2, 4, 3, 5, 4, 2, 1, 0, 2, 3, 4, 5, 3, 2, 1][this.noteIdx % 16];

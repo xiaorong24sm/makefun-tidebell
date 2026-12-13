@@ -1,4 +1,3 @@
-// TIDEBELL data: 8 spots, 48 species, 20 gear, 24 orders/medals, 4 phases.
 
 export const PHASES = [
   { id: 'dawn',  name: 'Dawn',  icon: 'sunrise', sky: ['#2b3a67', '#e8907c', '#ffd9a0'], sun: '#ffb37c', sunY: 0.82, tint: 'rgba(255,150,90,0.10)' },
@@ -7,7 +6,6 @@ export const PHASES = [
   { id: 'night', name: 'Night', icon: 'moon',    sky: ['#060b24', '#12224d', '#1d3a5f'], sun: '#e8ecff', sunY: 0.22, tint: 'rgba(20,40,110,0.16)' },
 ];
 
-// scenery: reed | lantern | kelp | chapel | ice | trench | ember | moonbay
 export const SPOTS = [
   { id: 'reed',    name: 'Reed Shallows',   short: 'Reeds',   scenery: 'reed',    unlock: 0,    cur: [1, 0.25], water: ['#2e8f86', '#166b6e', '#0a3f4d'], bed: '#274d3d', far: '#1d5c52', near: '#123c36' },
   { id: 'lantern', name: 'Lantern Pier',    short: 'Pier',    scenery: 'lantern', unlock: 150,  cur: [1, 0.72], water: ['#3a7ca8', '#1f567e', '#0d3355'], bed: '#3d3428', far: '#274b66', near: '#16324a' },
@@ -26,61 +24,52 @@ export const RARITY = {
   legendary: { name: 'Legendary', stars: 4, base: 500, weight: 1.5 },
 };
 
-// behavior: curious | shy | bold | lazy; shape/pattern/depth/phases/size/kg/fight.
 const S = (name, spot, rarity, behavior, shape, pattern, depth, phases, size, kg, fight, body, fin, mark) =>
   ({ name, spot, rarity, behavior, shape, pattern, depth, phases, size, kg, fight, body, fin, mark });
 
 export const SPECIES = [
-  // Reed Shallows
   S('Reed Perch',        0, 'common',    'curious', 'slim',   'stripes', 0, [0,1,2],   54, [0.2,0.9],  0.25, '#7fae4c', '#4c7a2e', '#2e521c'),
   S('Sun Minnow',        0, 'common',    'shy',     'slim',   'plain',   0, [0,1],     38, [0.05,0.3], 0.12, '#e8c84a', '#c49a26', '#fff2b0'),
   S('Pond Dace',         0, 'common',    'curious',    'round',  'spots',   0, [0,1,2],     48, [0.2,0.7],  0.18, '#9db8a4', '#5f7f6a', '#3c5a48'),
   S('Lily Carp',         0, 'fine',      'curious', 'round',  'spots',   1, [0,2],     72, [0.8,2.4],  0.38, '#e08a5a', '#b45a34', '#7c3a1e'),
   S('Amber Tench',       0, 'rare',      'lazy',     'bulky',  'plain',   2, [2,3],     84, [1.2,3.6],  0.64, '#c98a2e', '#8f5c16', '#5e3c0c'),
   S('Golden Reed King',  0, 'legendary', 'bold',    'finned', 'glow',    1, [0],       118,[3.0,7.5],  0.85, '#f2b63c', '#d97f1e', '#fff0a8'),
-  // Lantern Pier
   S('Lantern Smelt',     1, 'common',    'curious', 'slim',   'glow',    0, [2,3],     42, [0.1,0.4],  0.15, '#f0a04a', '#c46a1e', '#ffe9b0'),
   S('Dock Bream',        1, 'common',    'lazy',    'flat',   'plain',   1, [0,1,2],   58, [0.4,1.2],  0.24, '#8aa4b8', '#56708a', '#33485c'),
   S('Paperfin',          1, 'common',    'shy',     'finned', 'bands',   0, [1,2],     46, [0.1,0.5],  0.16, '#e8dcc0', '#c4a878', '#8a6c3c'),
   S('Cinder Koi',        1, 'fine',      'curious', 'round',  'spots',   1, [0,2,3],   76, [0.9,2.8],  0.42, '#d84a3a', '#f0e0cc', '#5c1a12'),
   S('Harbor Pike',       1, 'rare',      'bold',    'long',   'stripes', 1, [0,1],     96, [1.5,4.5],  0.78, '#5a7a4a', '#37502a', '#cfe0a8'),
   S('Festival Dragonfish',1,'legendary', 'bold',    'long',   'glow',    2, [3],       132,[4.0,9.0],  0.92, '#c43a5e', '#f2a03c', '#ffe9a8'),
-  // Kelp Cathedral
   S('Kelp Wrasse',       2, 'common',    'curious', 'slim',   'stripes', 1, [0,1],     52, [0.3,0.9],  0.26, '#3fae7a', '#1e7a52', '#b8f0d0'),
   S('Choirfish',         2, 'common',    'curious', 'round',  'bands',   0, [0,1,2],   44, [0.2,0.6],  0.18, '#e8e4f0', '#7a6ab0', '#463a78'),
   S('Glass Tetra',       2, 'common',    'shy',     'slim',   'plain',   0, [1],       34, [0.03,0.2], 0.10, '#bfe8f2', '#6ab8cc', '#ffffff'),
   S('Kelp Eel',          2, 'fine',      'lazy',    'long',   'stripes', 2, [2,3],     104,[0.7,2.2],  0.48, '#4a7a3a', '#2c5222', '#a8cc7a'),
   S('Abbot Grouper',     2, 'rare',      'bold',    'bulky',  'spots',   2, [1,2],     100,[2.0,5.5],  0.82, '#7a5a8a', '#4c3460', '#d8c4ec'),
   S('Verdant Saint',     2, 'legendary', 'curious', 'finned', 'glow',    1, [0,1],     124,[3.5,8.0],  0.88, '#2ec48a', '#f2e29a', '#eaffd8'),
-  // Sunken Chapel
   S('Bell Goby',         3, 'common',    'curious', 'round',  'spots',   2, [0,1,2,3], 40, [0.1,0.4],  0.16, '#c4a86a', '#8a6c34', '#54401a'),
   S('Candlefish',        3, 'common',    'shy',     'slim',   'glow',    1, [3],       48, [0.2,0.6],  0.18, '#f2d89a', '#d8a84a', '#fff6d8'),
   S('Vesper Trout',      3, 'common',    'curious', 'slim',   'spots',   0, [2,3],     60, [0.4,1.3],  0.34, '#6a8ab0', '#3c5a80', '#e8a0b8'),
   S('Crypt Catfish',     3, 'fine',      'lazy',    'bulky',  'plain',   2, [3],       92, [1.4,4.0],  0.55, '#5a5a72', '#34344a', '#a8a8c4'),
   S('Relic Sturgeon',    3, 'rare',      'shy',     'long',   'bands',   2, [0,3],     116,[2.5,6.5],  0.86, '#8a8a96', '#565662', '#d8d8e2'),
   S('Old Bellkeeper',    3, 'legendary', 'bold',    'bulky',  'glow',    2, [3],       140,[5.0,11.0], 0.95, '#b08a3c', '#6a4c1a', '#ffeeb0'),
-  // Ice Shelf
   S('Frost Smelt',       4, 'common',    'shy',     'slim',   'plain',   0, [0,1],     40, [0.1,0.4],  0.15, '#cfe8f2', '#8ab8cc', '#ffffff'),
   S('Glacier Cod',       4, 'common',    'lazy',    'bulky',  'spots',   2, [0,1,2],   70, [0.8,2.4],  0.40, '#7a9ab0', '#4a6a84', '#dceef6'),
   S('Snowflake Char',    4, 'common',    'curious', 'slim',   'spots',   1, [0,2],     56, [0.3,1.0],  0.30, '#a8c8dc', '#5a84a8', '#ffffff'),
   S('Aurora Salmon',     4, 'fine',      'bold',    'slim',   'bands',   0, [2,3],     82, [1.0,3.2],  0.60, '#5ac48a', '#c45a8a', '#b8ffe0'),
   S('Ice Pike',          4, 'rare',      'bold',    'long',   'stripes', 1, [1,2],     104,[1.8,5.0],  0.88, '#9ad4e8', '#4a90b4', '#eafcff'),
   S('Winter Crown',      4, 'legendary', 'shy',     'finned', 'glow',    1, [3],       126,[3.5,8.5],  0.90, '#e8f4ff', '#7ab8e8', '#a8e8ff'),
-  // Midnight Trench
   S('Lantern Angler',    5, 'common',    'bold',    'bulky',  'glow',    2, [3],       66, [0.6,1.8],  0.50, '#4a3a6e', '#2c2148', '#ffe98a'),
   S('Void Eel',          5, 'common',    'shy',     'long',   'plain',   2, [2,3],     108,[0.5,1.6],  0.44, '#2c2c4a', '#16162c', '#6a6ab0'),
   S('Starfall Ray',      5, 'common',    'lazy',    'flat',   'spots',   1, [3],       88, [1.0,3.0],  0.42, '#3a4a8a', '#222e5c', '#ffeeb0'),
   S('Gloom Shark',       5, 'fine',      'bold',    'slim',   'plain',   1, [2,3],     118,[2.5,6.0],  0.78, '#5a6a7e', '#38454f', '#cfe0ea'),
   S('Comet Oarfish',     5, 'rare',      'curious', 'long',   'bands',   1, [3],       148,[2.0,5.5],  0.84, '#c46a8a', '#8a3a5c', '#ffd8e8'),
   S('The Midnight Bell', 5, 'legendary', 'curious', 'finned', 'glow',    2, [3],       152,[6.0,14.0], 1.00, '#2a3a8a', '#f2c44a', '#fff3b0'),
-  // Ember Falls (volcanic warm springs: steam, obsidian, plunge current)
   S('Ash Minnow',        6, 'common',    'curious', 'slim',   'plain',   0, [0,1,2],   40, [0.05,0.35],0.14, '#9a8f88', '#5c4a42', '#ffb37c'),
   S('Ember Tetra',       6, 'common',    'shy',     'slim',   'glow',    0, [2,3],     36, [0.03,0.25],0.12, '#e86a3a', '#a83a1e', '#ffd97a'),
   S('Basalt Goby',       6, 'common',    'lazy',    'bulky',  'spots',   2, [0,1,2,3], 54, [0.2,0.8],  0.28, '#4a4448', '#2c282c', '#c46a4a'),
   S('Steam Koi',         6, 'fine',      'curious', 'round',  'bands',   1, [0,2],     78, [0.9,2.9],  0.45, '#e8ded2', '#c46a4a', '#7c3a22'),
   S('Obsidian Pike',     6, 'rare',      'bold',    'long',   'stripes', 1, [1,2],     104,[1.8,5.2],  0.80, '#2e2a30', '#161318', '#ff9a5a'),
   S('Emberfall Dragon',  6, 'legendary', 'bold',    'long',   'glow',    1, [2],       138,[5.0,12.0], 0.94, '#c43a1e', '#f28c3c', '#ffe9a8'),
-  // Paper Moon Bay (pale moonlit shallows: paper boats, silver fish)
   S('Paper Minnow',      7, 'common',    'shy',     'slim',   'plain',   0, [2,3],     38, [0.04,0.3], 0.12, '#f0ece2', '#c8c0ae', '#8a94a8'),
   S('Silver Dace',       7, 'common',    'curious', 'slim',   'stripes', 0, [0,1,2],   50, [0.2,0.8],  0.22, '#c8d4e2', '#7a94b0', '#ffffff'),
   S('Pale Mullet',       7, 'common',    'lazy',    'round',  'plain',   1, [1,2,3],   62, [0.4,1.4],  0.26, '#b8c4cc', '#7c8c96', '#eef4f8'),
@@ -89,21 +78,20 @@ export const SPECIES = [
   S('Paper Moon Queen',  7, 'legendary', 'curious', 'finned', 'glow',    1, [3],       134,[4.5,10.5], 0.91, '#eef0f8', '#b8c4e8', '#ffd97a'),
 ];
 
-// 20 gear: each rod/bait has a distinct mechanism (fx, sim.js), not just power.
 const G=(id,kind,name,price,power,fx,desc)=>({id,kind,name,price,power,fx,desc});
 export const GEAR=[
  G('rod1','rod','Willow Rod',0,1.00,'willow','Balanced starter rod'),
  G('rod2','rod','Swift Reel Rod',90,1.12,'swift','Reel +25%, tension rises faster'),
  G('rod5','rod','Sonarwood Rod',210,1.18,'sonar','Sonar ring radius +35%'),
  G('rod3','rod','Tension Sage',360,1.28,'sage','Green band wider: safe to 86'),
- G('rod6','rod','Surge Anchor',560,1.34,'anchor','Surge -15%, fish run -30%'),
+ G('rod6','rod','Surge Anchor',680,1.34,'anchor','Surge -6%, fish run -15%'),
  G('rod4','rod','Crit Hook Rod',820,1.48,'crit','Perfect window x2, combo +2'),
  G('rod7','rod','Deepcaller Rod',1120,1.58,'deep','Deep fish gather, +25% value'),
  G('rod8','rod','Legend Bane',1480,1.70,'bane','Fish tire from 10s, not 15s'),
- G('bel1','bell','Tin Bell',0,1.00,'bell','A soft ring, short reveal'),
- G('bel2','bell','Brass Bell',100,1.35,'bell','Ring +35%, resists current'),
- G('bel3','bell','Silver Chime',400,1.70,'bell','Ring +70%, long reveal'),
- G('bel4','bell','Deep Bell',1100,2.10,'bell','Huge ring, barely drifts'),
+ G('bel1','bell','Brass Bell',0,1.00,'brass','Balanced ring, honest reveal'),
+ G('bel2','bell','Echo Bell',160,1.15,'echo','Reveal lasts twice as long'),
+ G('bel3','bell','Lull Bell',460,1.30,'lull','Shy stay calm, lazy wake wide'),
+ G('bel4','bell','Tide Bell',1100,1.45,'tide','Ring pushes back the current'),
  G('bai1','bait','Bread Crumb',0,1.00,'crumb','Plain, honest bait'),
  G('bai2','bait','Glow Worm',80,1.25,'glow','Night fish notice you sooner'),
  G('bai5','bait','Honey Moth',180,1.35,'honey','Curious fish approach faster'),
@@ -114,7 +102,6 @@ export const GEAR=[
  G('bai8','bait','Species Charm',1240,1.95,'charm','Draws Daily/order species'),
 ];
 
-// 24 rotating orders: catch count of species sp for bonus coins.
 export const ORDERS = [
   { sp: 0,  count: 3, bonus: 60 },  { sp: 3,  count: 2, bonus: 120 }, { sp: 36, count: 3, bonus: 90 },
   { sp: 6,  count: 3, bonus: 70 },  { sp: 9,  count: 2, bonus: 140 }, { sp: 42, count: 4, bonus: 80 },
@@ -126,7 +113,6 @@ export const ORDERS = [
   { sp: 22, count: 1, bonus: 260 }, { sp: 28, count: 1, bonus: 300 }, { sp: 34, count: 1, bonus: 340 },
 ];
 
-// Silhouette form per species: distinct body plan per name.
 export const FORM = {
   'Festival Dragonfish': 'dragon', 'Golden Reed King': 'dragon',
   'Starfall Ray': 'ray', 'Dock Bream': 'ray',
@@ -138,7 +124,6 @@ export const FORM = {
   'Verdant Saint': 'saint', 'Winter Crown': 'crown',
   'Emberfall Dragon': 'dragon', 'Obsidian Pike': 'pike',
   'Silver Crescent': 'eel', 'Paper Moon Queen': 'crescent',
-  // remaining species named explicitly: no generic-oval silhouette.
   'Reed Perch': 'slim', 'Sun Minnow': 'slim', 'Pond Dace': 'round',
   'Lily Carp': 'round', 'Amber Tench': 'bulky', 'Lantern Smelt': 'slim',
   'Paperfin': 'finned', 'Cinder Koi': 'round', 'Kelp Wrasse': 'slim',
@@ -151,7 +136,6 @@ export const FORM = {
 };
 export const formOf = (sp) => FORM[sp.name] || sp.shape;
 
-// 24 medals: long-tail goals, each a real tracked counter (sim.js medalValue).
 const M = (id, name, desc, icon, stat, target) => ({ id, name, desc, icon, stat, target });
 export const MEDALS = [
   M('first', 'First Catch', 'Land your first fish', 'fish', 'caught', 1),
@@ -161,7 +145,7 @@ export const MEDALS = [
   M('journal24', 'Journal 24', 'Stamp 24 species', 'book', 'journal', 24),
   M('journal36', 'Journal 36', 'Stamp 36 species', 'book', 'journal', 36),
   M('journal48', 'Full Journal', 'Stamp all 48 species', 'book', 'journal', 48),
-  M('combo5', 'Combo x8', 'Reach a x8 combo', 'bolt', 'combo', 8), // id kept: earned stays earned,
+  M('combo5', 'Combo x8', 'Reach a x8 combo', 'bolt', 'combo', 8),
   M('golden1000', 'Golden 1000', 'Score 1000 in Golden Hour', 'clock', 'golden', 1000),
   M('shy10', 'Shy Whisperer', 'Catch 10 shy fish', 'eye', 'shy', 10),
   M('night20', 'Night Owl', 'Catch 20 fish at Night', 'moon', 'night', 20),
@@ -175,7 +159,7 @@ export const MEDALS = [
   M('rare15', 'Rare Hunter', 'Catch 15 rare fish', 'star', 'rare', 15),
   M('bold15', 'Bold Tamer', 'Catch 15 bold fish', 'bolt', 'bold', 15),
   M('phases4', 'Four Phases', 'Catch fish in all 4 phases', 'sun', 'phases', 4),
-  M('gear12', 'Gear Collector', 'Own all 20 gear items', 'bag', 'gear', 20), // id kept: earned stays
+  M('gear12', 'Gear Collector', 'Own all 20 gear items', 'bag', 'gear', 20),
   M('goldenFish10', 'Golden Catcher', 'Catch 10 Golden Hour fish', 'clock', 'goldenFish', 10),
   M('daily5', 'Tide Devotee', 'Finish 5 Daily Tides', 'bell', 'daily', 5),
 ];
@@ -187,11 +171,10 @@ export const BEHAVIOR = {
   lazy:    { icon: 'moon',  label: 'Lazy: needs a close ring' },
 };
 
-// Rotating targeting tips (title + orders panel).
 export const TIPS = [
   'Shy fish creep to a quiet bell: stop ringing, creep close, wait.',
   'BIG SURGE (two bolts) hits harder: release early, or gamble for line.',
   'Rare fish feint: a fake warn, then the real surge. Watch for FEINT!',
   'Harbor orders pay bonus coins: check the board before you cast.',
-  'Heavy bells resist the current; rich bait holds fish against it.',
+  'Tide Bell rings push back the current; Lull Bell calms shy fish.',
 ];
