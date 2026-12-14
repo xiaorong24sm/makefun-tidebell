@@ -89,6 +89,7 @@ and stamp all 48 silhouettes into the journal. Progress saves locally.
 | Input | Action |
 | --- | --- |
 | Mouse move | Aim cast / steer the bell |
+| Touch drag / tap | Steer the bell / ring it (a drag never rings) |
 | Click / Space | Cast, ring, hook (context) |
 | Hold Click / Space | Reel during the duel |
 | Arrow keys | Nudge aim / steer bell |

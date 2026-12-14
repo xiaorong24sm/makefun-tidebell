@@ -88,7 +88,7 @@ export function deserialize(text) {
    const uniqIn = (arr,hi) => [...new Set((Array.isArray(arr) ? arr : [])
     .map(v => (Number.isInteger(v) ? v : -1)).filter(v => v >= 0 && v <= hi))];
    st.visited = uniqIn(rs && rs.visited,7).filter(i => out.unlocked[i]);
-   out.unlocked.forEach((u,i) => { if (u && !st.visited.includes(i)) st.visited.push(i); }); // unlock happens by visiting
+   out.unlocked.forEach((u,i) => { if (u && !st.visited.includes(i)) st.visited.push(i); });
    if (!st.visited.includes(out.spot)) st.visited.push(out.spot);
    st.phases = uniqIn(rs && rs.phases,3);
    if (!rs) for (const [k,v] of Object.entries(out.journal)) {

@@ -13,8 +13,8 @@ export class AudioEngine {
   this.master.connect(this.ctx.destination);
   this.startWater();
  }
- tri(f,d,g,o={}) { this.tone(f,d,{type:'triangle',gain:g,...o}); } // soft UI/music voice
- setHidden(h) { if (this.ctx) h ? this.ctx.suspend() : this.ctx.resume(); } // ambience sleeps with the tab
+ tri(f,d,g,o={}) { this.tone(f,d,{type:'triangle',gain:g,...o}); }
+ setHidden(h) { if (this.ctx) h ? this.ctx.suspend() : this.ctx.resume(); }
  setMuted(m) { this.muted = m; if (this.master) this.master.gain.value = m ? 0 : this.volume; }
  tone(freq, dur, { type = 'sine', gain = 0.15, slide = 0, delay = 0 } = {}) {
   const c = this.ctx;

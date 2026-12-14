@@ -48,9 +48,9 @@ function checkMedals() {
  for (const t of awardTales(save)) toast(`Harbor Tale unlocked: ${t.name} (${save.tales.length}/24)!`, 3.4, true);
 }
 function say(text) { if (statusEl) statusEl.textContent = text; }
-function refocus(from, to) { // an action that removes its own button hands focus to a live one
+function refocus(from, to) { // hand focus to a live button
  if (G.focusVisible && G.focusAction === from) { G.focusAction = to; say(`Button: ${focusLabel(to)}`); } }
-function closePanel() { // Esc / X: focus returns to the panel's rail button (help has none)
+function closePanel() { // focus back to the rail button
  if (G.focusVisible) { G.focusAction = !G.panel || G.panel === 'help' ? 'shop' : G.panel;
   say(`Button: ${focusLabel(G.focusAction)}`); }
  G.panel = null; G.inputLockT = 0.22; }
@@ -481,12 +481,16 @@ canvas.addEventListener('pointerdown', (e) => {
   : [...G.buttons].reverse().find(b => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
  if (btn) { doButton(btn.action); return; }
  G.ptrs.add(e.pointerId); G.ptrHold = true; G.holding = !G.paused && !G.panel;
- if (G.mode !== 'duel') primaryAction();
+ if (G.mode === 'lure' && e.pointerType !== 'mouse') G.tap = { x: p.x, y: p.y, t: performance.now() };
+ else if (G.mode !== 'duel') primaryAction();
 });
-const dropHold = () => { G.keys = {}; G.ptrs.clear(); G.ptrHold = G.holding = false; audio.creak(0, false);
+const dropHold = () => { G.keys = {}; G.ptrs.clear(); G.tap = null; G.ptrHold = G.holding = false; audio.creak(0, false);
  if (G.mode === 'duel' || G.mode === 'bite') G.paused = true; };
 for (const ev of ['pointerup', 'pointercancel']) on(ev, (e) => { G.ptrs.delete(e.pointerId);
- G.ptrHold = G.ptrs.size > 0; G.holding = G.ptrHold || !!G.keys.Space; });
+ G.ptrHold = G.ptrs.size > 0; G.holding = G.ptrHold || !!G.keys.Space;
+ if (ev === 'pointerup' && G.tap && G.mode === 'lure' && !G.panel && !G.paused) { const p = toGame(e);
+  if (performance.now() - G.tap.t < 400 && Math.hypot(p.x - G.tap.x, p.y - G.tap.y) < 16) ring(); }
+ G.tap = null; });
 on('blur', dropHold);
 document.addEventListener('visibilitychange', () => { audio.setHidden(document.hidden); if (document.hidden) dropHold(); });
 on('keydown', (e) => {
@@ -529,7 +533,7 @@ function stageShot(name) {
  const ringAt = (x, y, r, max) => G.rings.push({ x, y, r, max, hit: new Set() });
  const put = (sp, x, y, dir, reveal, react = 0, scale = 1.1) =>
   G.fish.push({ sp, x, y, dir, speed: 26, scale, phase: x * 0.01, reveal, reactT: react, state: 'swim', interest: 0, nibbleT: 0, wanderT: 9, bank: 0, vx: dir * 26, vy: 0 });
- // One staged save for all shots: journal/stats/ledger/gear agree (42 known).
+ // One staged save for all shots (42 known).
  save.coins = 3240; save.bestGolden = 1240;
  save.unlocked = [...Array(7).fill(true), false];
  const st = save.stats; let caught = 0, crowns = 0;
@@ -606,7 +610,7 @@ window.__tidebell = () => ({
  stats: { ...save.stats, visited: [...save.stats.visited], phases: [...save.stats.phases] },
  daily: { ...G.daily, done: save.daily.date === G.daily.date },
  toast: G.toast ? G.toast.text : null, toastQueue: G.toasts.length,
- lure: { ...G.lure }, aim: { ...G.aimPoint }, biteT: G.biteT, holding: G.holding, landT: G.landT, tideT: G.tideT, leap: !!G.leap,
+ lure: { ...G.lure }, ringCd: G.ringCooldown, aim: { ...G.aimPoint }, biteT: G.biteT, holding: G.holding, landT: G.landT, tideT: G.tideT, leap: !!G.leap,
  duel: G.duel ? { tension: G.duel.tension, state: G.duel.state, dist: G.duel.dist, result: G.duel.result, big: G.duel.big, feintT: G.duel.feintT } : null,
  lastCatch: G.lastCatch ? { ...G.lastCatch } : null,
  fish: G.fish.map(f => ({ sp: f.sp, x: f.x, y: f.y, state: f.state, behavior: SPECIES[f.sp].behavior, reveal: f.reveal })),

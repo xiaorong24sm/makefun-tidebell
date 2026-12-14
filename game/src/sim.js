@@ -346,9 +346,9 @@ export function queueToast(q,item) {
  else q.push(item);
  return q;
 }
-// toasts hold while panel/pause/catch card owns the screen: never expire unseen
+// toasts hold under panel/pause/catch card
 export const toastHeld = (mode,panel,paused) => !!paused || !!panel || mode === 'caught';
-export function nextGearFocus(id,owned,equipped) { // where focus lands when buy/equip removes its button
+export function nextGearFocus(id,owned,equipped) {
  const i = GEAR.findIndex(g => g.id === id);
  for (let k = 1; k <= GEAR.length; k++) { const g = GEAR[(i + k) % GEAR.length];
   if (equipped[g.kind] !== g.id) return `${owned.includes(g.id) ? 'equip' : 'buy'}:${g.id}`; }
