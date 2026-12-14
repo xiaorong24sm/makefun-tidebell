@@ -23,7 +23,7 @@ export const RARITY = {
 };
 const S=(name,spot,rarity,behavior,shape,pattern,depth,phases,size,kg,fight,body,fin,mark)=>
  ({name,spot,rarity,behavior,shape,pattern,depth,phases,size,kg,fight,body,fin,mark});
-// shape = drawn body form (dragon, ray, bell, ...); one source of truth
+// shape = drawn body form; one source of truth
 export const SPECIES = [
  S('Reed Perch',0,'common','curious','slim','stripes',0,[0,1,2],54,[0.2,0.9],0.25,'#7fae4c','#4c7a2e','#2e521c'),
  S('Sun Minnow',0,'common','shy','slim','plain',0,[0,1],38,[0.05,0.3],0.12,'#e8c84a','#c49a26','#fff2b0'),
@@ -75,7 +75,7 @@ export const SPECIES = [
  S('Paper Moon Queen',7,'legendary','curious','crescent','glow',1,[3],134,[4.5,10.5],0.91,'#eef0f8','#b8c4e8','#ffd97a'),
 ];
 const G=(id,kind,name,price,power,fx,desc)=>({id,kind,name,price,power,fx,desc});
-// ---- gear: 8 rods + 4 bells + 8 baits, each changes a rule ----
+// gear: 8 rods + 4 bells + 8 baits, each a rule
 export const GEAR=[
 G('rod1','rod','Willow Rod',0,1.00,'willow','Balanced starter rod'),
 G('rod2','rod','Swift Reel Rod',90,1.12,'swift','Reel +25%, tension rises faster'),
@@ -108,7 +108,7 @@ export const ORDERS = [
  [16,1,240],[22,1,260],[28,1,300],[34,1,340],
 ].map(([sp,count,bonus]) => ({ sp,count,bonus }));
 const M=(id,name,desc,icon,stat,target)=>({id,name,desc,icon,stat,target});
-// ---- collection: 24 medals + 24 harbor tales (+48 stamps = 96) ----
+// collection: 24 medals + 24 tales (+48 = 96)
 export const MEDALS = [
  M('first','First Catch','Land your first fish','fish','caught',1),
  M('legendary','Legendary!','Catch a legendary fish','star','legendary',1),

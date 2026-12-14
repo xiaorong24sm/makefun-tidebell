@@ -489,7 +489,7 @@ const dropHold = () => { G.keys = {}; G.ptrs.clear(); G.tap = null; G.ptrHold = 
 for (const ev of ['pointerup', 'pointercancel']) on(ev, (e) => { G.ptrs.delete(e.pointerId);
  G.ptrHold = G.ptrs.size > 0; G.holding = G.ptrHold || !!G.keys.Space;
  if (ev === 'pointerup' && G.tap && G.mode === 'lure' && !G.panel && !G.paused) { const p = toGame(e);
-  if (performance.now() - G.tap.t < 400 && Math.hypot(p.x - G.tap.x, p.y - G.tap.y) < 16) ring(); }
+  if (Math.hypot(p.x - G.tap.x, p.y - G.tap.y) < 16) ring(); }
  G.tap = null; });
 on('blur', dropHold);
 document.addEventListener('visibilitychange', () => { audio.setHidden(document.hidden); if (document.hidden) dropHold(); });
@@ -550,7 +550,7 @@ function stageShot(name) {
   .map(([sp,kg]) => ({ sp, kg, value: catchValue(SPECIES[sp],kg), grade: gradeOf(SPECIES[sp],kg).id }));
  save.owned.push('rod2', 'rod5', 'bel2', 'bai2', 'bai5', 'bai3', 'rod3', 'rod8', 'bai8');
  save.equipped.rod = 'rod8'; save.equipped.bait = 'bai8';
- ensureOrders();
+ save.orders = [{ sp: 11, count: 2, bonus: 340, got: 1 }, { sp: 9, count: 2, bonus: 140, got: 0 }, { sp: 6, count: 3, bonus: 70, got: 0 }];
  if (name === 'cover') {
   save.spot = 1; save.phase = 2; G.mode = 'duel';
   put(6, 520, 330, 1, 1, 2); put(7, 1046, 560, -1, 0.9, 2); put(8, 430, 470, 1, 0.85, 2);
@@ -561,7 +561,7 @@ function stageShot(name) {
   G.ripples.push({ x: 880, t: 0.25, big: 1.5 }, { x: 880, t: 0.6, big: 1 });
   for (let i = 0; i < 22; i++) G.particles.push({ x: 880 - i * 9, y: 416 - (i % 5) * 9, vx: -240, vy: -80, r: 2.4, life: 0.9, color: '#dff4ff', grav: 300 });
   ringAt(640, 450, 168, 300);
-  G.combo = 3; save.orders = [{ sp: 11, count: 2, bonus: 340, got: 1 }, { sp: 9, count: 2, bonus: 140, got: 1 }, { sp: 6, count: 3, bonus: 70, got: 2 }];
+  G.combo = 3;
  } else if (name === 'ring') {
   save.spot = 6; save.phase = 2; G.mode = 'lure';
   G.lure = { x: 760, y: 430 }; G.mouse = { x: 760, y: 430 }; G.ringCooldown = 0.8;

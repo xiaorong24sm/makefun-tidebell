@@ -48,8 +48,8 @@ export function catchValue(sp,kg,mul = 1) {
  const mid = (sp.kg[0] + sp.kg[1]) / 2;
  return max(3,Math.round(RARITY[sp.rarity].base * (0.55 + 0.75 * ((+kg || sp.kg[0]) / mid)) * gradeOf(sp,kg).mult * (mul > 0 ? mul : 1)));
 }
-// Mean catchValue over the real rollWeight law (t = u^e). The price tag
-// quotes this, not midpoint weight, which overstates ~9% (heavy = rarer).
+// Mean catchValue over the rollWeight law (t = u^e): price tag
+// quotes this, not midpoint (overstates ~9%).
 export function expectedCatchValue(sp,bias = 0,mul = 1) {
  const e = max(0.7,1.6 - (bias || 0)); let sum = 0;
  for (let i = 0; i < 48; i++) {
@@ -335,10 +335,12 @@ export function queueToast(q,item) {
  if (q.length >= 6) { // full: evict oldest plain toast, else oldest unlock
   const stale = q.findIndex(x => !x.medal);
   if (stale >= 0) q.splice(stale,1);
-  else if (item.medal) { // 6 unlocks queued: fold extras into last, count kept
+  else if (item.medal) { // 6 unlocks queued: fold extras into last, names kept
    const last = q[q.length - 1]; last.more = (last.more || 0) + 1;
-   last.text = last.text.replace(/ \+\d+ more unlocks? \(see Medals\/Tales\)$/,'')
-    + ` +${last.more} more unlock${last.more > 1 ? 's' : ''} (see Medals/Tales)`;
+   const nm = (item.text.split(': ')[1] || item.text).replace(/!.*$/, '');
+   last.names = [...(last.names || []), nm].slice(0, 3);
+   last.text = last.text.replace(/ \+.*$/, '')
+    + ` +${last.more} more: ${last.names.join(', ')}${last.more > 3 ? '...' : ''}`;
    return q;
   } else return q;
  }

@@ -5,7 +5,7 @@ export const W = 1280, H = 720, SURFACE = 196, BED = 664;
 const ROD_TIP = { x: 272, y: 118 };
 const GOLD='#ffd94a',PALE='#ffe9a8',MIST='#bcd8ea',SAND='#ffd97a',ICE='#a8e8ff',CREAM='#fff3c8',FROST='#eaf6ff',MINT='#7ae89a';
 const RARCOL = { common:'#3a6a8a',fine:'#2e9e5b',rare:'#7a5ac4',legendary:'#c99327' };
-// TIDEBELL renderer: scenery, species forms, HUD, panels, settlement.
+// TIDEBELL renderer: scenery, species, HUD, panels.
 const FONT = '"Segoe UI", system-ui,-apple-system,sans-serif';
 function text(ctx, s, x, y, size, color = '#fff', align = 'left', weight = 600) {
  ctx.font = `${weight} ${size}px ${FONT}`;
@@ -43,7 +43,7 @@ function grad(ctx, y0, y1, stops) {
  stops.forEach((c, i) => g.addColorStop(i / (stops.length - 1), c));
  return g;
 }
-// ---- canvas primitives shared by scenery, fish and panels ----
+// canvas primitives (scenery, fish, panels)
 const bp = (ctx) => ctx.beginPath(); // begin path
 const st = (ctx) => ctx.stroke(), fl = (ctx) => ctx.fill();
 const cf = (ctx) => { ctx.closePath(); fl(ctx); };
@@ -121,7 +121,7 @@ function icon(ctx, kind, x, y, s, color) {
 const SHAPES = { slim: 0.30, round: 0.52, long: 0.20, flat: 0.62, bulky: 0.46, finned: 0.40,
  ray: 0.54, eel: 0.24, angler: 0.58, dragon: 0.34, bell: 0.48, saint: 0.46, crown: 0.44,
  catfish: 0.50, pike: 0.27, shark: 0.38, sturgeon: 0.34, crescent: 0.42 };
-// ---- species ornament paths, shared by silhouette and color passes ----
+// species ornament paths (silhouette + color)
 function dorsalFinPath(ctx, sp, L, Hh) {
  const tall = ['bell', 'saint', 'crown', 'finned', 'crescent'].includes(sp.shape)
   || sp.name === 'Golden Reed King';
@@ -390,7 +390,7 @@ if (form === 'ray') { ctx.strokeStyle = sp.mark; ctx.globalAlpha *= 0.8; ctx.lin
  }
  rs(ctx);
 }
-// ---- scenery: sky, water, spot props, boat ----
+// scenery: sky, water, props, boat
 function scenery(ctx, G) {
  const save = G.save, spot = SPOTS[save.spot], phase = PHASES[save.phase], t = G.time;
  ink(ctx, grad(ctx, 0, SURFACE, phase.sky)); fr(ctx,0, 0, W, SURFACE);
@@ -870,7 +870,7 @@ disc(ctx, x, y, r * 2.4, '#ebfaff12');
 disc(ctx, x, y, r, '#ebfaff29');
 } rs(ctx);
 }
-// ---- frame: world, line, HUD, panels, settlement ----
+// frame: world, line, HUD, panels
 export function render(ctx, G) {
  ctx.lineCap = 'round';
  G.buttons = [];
@@ -1067,7 +1067,7 @@ function settleBanner(ctx, G, y) {
  rr(ctx, W / 2 - w / 2, y - 26, w, 52, 12, null, ctx.strokeStyle);
  text(ctx, label, W / 2, y + 1, 32, CREAM, 'center', 900);
 }
-// ---- HUD: status, spots, loadout, grouped rail ----
+// HUD: status, spots, loadout, rail
 function hud(ctx, G) {
  const save = G.save, spot = SPOTS[save.spot], phase = PHASES[save.phase];
  chip(ctx, 16, 14, 442, 52);
@@ -1174,8 +1174,8 @@ function tensionMeter(ctx, G) {
   : d.state === 'surge' ? (d.big ? 'BIG SURGE! RELEASE!' : 'SURGE! RELEASE!')
   : d.state === 'warn' ? (d.big ? 'BIG SURGE INCOMING...' : 'SURGE INCOMING...')
   : tiring ? 'TIRING - reel now!' : 'Reel in the green band';
- text(ctx, stateLabel, x + w, y - 30, 17, feinting ? ICE : d.state === 'calm' ? '#c4f0c8' : '#ffb0a0', 'right', 800);
- ctx.font = `800 17px ${FONT}`;
+ text(ctx, stateLabel, x + w, y - 30, 19, feinting ? ICE : d.state === 'calm' ? '#c4f0c8' : '#ffb0a0', 'right', 800);
+ ctx.font = `800 19px ${FONT}`;
  const labelW = ctx.measureText(stateLabel).width;
  if (feinting) icon(ctx, 'eye', x + w - labelW - 20, y - 30, 20, ICE);
  else if (d.state !== 'calm') {
@@ -1198,11 +1198,16 @@ function tensionMeter(ctx, G) {
  { const sp = SPECIES[G.hookedFish.sp], eq = G.save.equipped,
   est = expectedCatchValue(sp,fxMods(gearFx(eq.bait)).size || 0,gearFx(eq.rod) === 'deep' && sp.depth === 2 ? 1.25 : 1);
   const ord = G.save.orders.find(o => o.sp === G.hookedFish.sp);
-  text(ctx, `SNAP/SLIP -~${est}c + bait`, x + 2, y + h + 48, 14.5, '#ff9a8a', 'left', 800);
+  const lose = `SNAP -~${est}c + bait`, land = `LAND +~${est}c`;
+  ctx.font = `900 19px ${FONT}`; const lw = ctx.measureText(land).width;
+  ctx.font = `900 17px ${FONT}`;
+  rr(ctx, x - 6, y + h + 33, ctx.measureText(lose).width + 16, 26, 8, '#5c1610f2');
+  rr(ctx, x + w - lw - 10, y + h + 31, lw + 16, 30, 8, '#5c3a06f2');
+  text(ctx, lose, x + 2, y + h + 48, 17, '#ffb0a0', 'left', 900);
   text(ctx, d.slack > 0.3 ? `SLACK! slips in ${max(0, 1.9 - d.slack).toFixed(1)}s`
    : ord ? `ORDER ${ord.got}/${ord.count} -> +${ord.bonus}c` : `Golden par 500 · best ${G.save.bestGolden}`,
-   W / 2, y + h + 48, 14.5, d.slack > 0.3 ? '#ffb0a0' : ICE, 'center', 800);
-  text(ctx, `LAND +~${est}c`, x + w - 2, y + h + 48, 15.5, MINT, 'right', 900); }
+   W / 2, y + h + 48, 15, d.slack > 0.3 ? '#ffb0a0' : ICE, 'center', 800);
+  text(ctx, land, x + w - 2, y + h + 49, 19, GOLD, 'right', 900); }
 }
 function catchCard(ctx, G) {
  const c = G.lastCatch, sp = SPECIES[c.sp], x = W / 2 - 240, y = 168, w = 480, h = 330;
@@ -1247,7 +1252,7 @@ function dailyChip(ctx, G, x, y, w) {
  text(ctx, `Daily Tide: catch a ${SPECIES[d.sp].name} - ${SPOTS[d.spot].short}, ${PHASES[d.phase].name} - +${d.bonus}c${done ? ' - done today' : ''}`,
   x + 44, y + 19, 15.5, PALE, 'left', 800);
 }
-// ---- panels: shop, journal, orders, medals, tales, ledger, help ----
+// panels: shop/journal/orders/medals/tales/ledger/help
 function drawPanel(ctx, G) {
  const x = 190, y = 92, w = 900, h = 536;
  ink(ctx, '#040e188c'); fr(ctx,0, 0, W, H);
