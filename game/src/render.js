@@ -3,7 +3,7 @@ import { currentAt, tideForecast, gradeOf, GRADES, medalProgress, taleProgress, 
 const { max, min, sin, cos, abs, floor, PI } = Math;
 export const W = 1280, H = 720, SURFACE = 196, BED = 664;
 const ROD_TIP = { x: 272, y: 118 };
-const GOLD='#ffd94a',PALE='#ffe9a8',MIST='#bcd8ea',SAND='#ffd97a',ICE='#a8e8ff',CREAM='#fff3c8',FROST='#eaf6ff',MINT='#7ae89a'; // shared palette
+const GOLD='#ffd94a',PALE='#ffe9a8',MIST='#bcd8ea',SAND='#ffd97a',ICE='#a8e8ff',CREAM='#fff3c8',FROST='#eaf6ff',MINT='#7ae89a';
 const RARCOL = { common:'#3a6a8a',fine:'#2e9e5b',rare:'#7a5ac4',legendary:'#c99327' };
 // TIDEBELL renderer: scenery, species forms, HUD, panels, settlement.
 const FONT = '"Segoe UI", system-ui,-apple-system,sans-serif';
@@ -46,9 +46,9 @@ function grad(ctx, y0, y1, stops) {
 // ---- canvas primitives shared by scenery, fish and panels ----
 const bp = (ctx) => ctx.beginPath(); // begin path
 const st = (ctx) => ctx.stroke(), fl = (ctx) => ctx.fill();
-const cf = (ctx) => { ctx.closePath(); fl(ctx); }; // close + fill a shaped path
-const mv = (ctx, x, y) => ctx.moveTo(x, y), ln = (ctx, x, y) => ctx.lineTo(x, y); // path pen
-const qc = (ctx, a, b, c, d) => ctx.quadraticCurveTo(a, b, c, d); // curve pen
+const cf = (ctx) => { ctx.closePath(); fl(ctx); };
+const mv = (ctx, x, y) => ctx.moveTo(x, y), ln = (ctx, x, y) => ctx.lineTo(x, y);
+const qc = (ctx, a, b, c, d) => ctx.quadraticCurveTo(a, b, c, d);
 const fr = (ctx, x, y, w, h) => ctx.fillRect(x, y, w, h); // filled rect
 const ink = (ctx, c) => { ctx.fillStyle = c; }, sv = (ctx) => ctx.save(), rs = (ctx) => ctx.restore();
 function disc(ctx, x, y, r, fill) {
@@ -60,13 +60,13 @@ function ellipseFill(ctx, x, y, rx, ry, rot, fill) {
  bp(ctx); ctx.ellipse(x, y, rx, ry, rot, 0, 7); fl(ctx);
 }
 function pen(ctx, color, w) { ctx.strokeStyle = color; ctx.lineWidth = w; }
-function ring(ctx, x, y, r, a0 = 0, a1 = 7) { // stroke an arc in current style
+function ring(ctx, x, y, r, a0 = 0, a1 = 7) {
  bp(ctx); ctx.arc(x, y, r, a0, a1); st(ctx);
 }
 function seg(ctx, x1, y1, x2, y2) { // stroke one segment in current style
  bp(ctx); mv(ctx, x1, y1); ln(ctx, x2, y2); st(ctx);
 }
-function quad(ctx, x1, y1, cx, cy, x2, y2) { // stroke one curve in current style
+function quad(ctx, x1, y1, cx, cy, x2, y2) {
  bp(ctx); mv(ctx, x1, y1); qc(ctx,cx, cy, x2, y2); st(ctx);
 }
 function polyPath(ctx, pts) { // closed polygon path; caller fills/strokes
@@ -1272,7 +1272,7 @@ function panelShop(ctx, G, x, y, w) {
    chip(ctx, cx, gy, 280, 46, equipped ? '#463410f2' : '#102c42e6');
    icon(ctx, kind === 'bell' ? 'bell' : kind === 'rod' ? 'bolt' : 'heart', cx + 20, gy + 14, 19, SAND);
    text(ctx, g.name, cx + 36, gy + 14, 15, '#fff', 'left', 800);
-   wrapText(ctx, g.desc, cx + 14, gy + 36, 252, 12.5, '#c4e2f2'); // desc row clears the button above
+   wrapText(ctx, g.desc, cx + 14, gy + 36, 252, 12.5, '#c4e2f2');
    if (equipped) { icon(ctx, 'check', cx + 262, gy + 15, 18, MINT); text(ctx, 'ON', cx + 232, gy + 15, 11, MINT, 'left', 800); }
    else if (owned) button(ctx, G, cx + 196, gy + 5, 76, 26, `equip:${g.id}`, 'Equip', { size: 13.5 });
    else button(ctx, G, cx + 188, gy + 5, 84, 26, `buy:${g.id}`, `Buy ${g.price}c`, { size: 13.5, color: G.save.coins >= g.price ? PALE : '#8aa4b8' });

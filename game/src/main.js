@@ -12,7 +12,7 @@ const SHOT = params.get('shot');
 const rng = makeRng(parseInt(params.get('seed') || '20261213', 10));
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
-canvas.width = W; canvas.height = H;
+let DPR = 0; // backing store follows display density
 const statusEl = document.getElementById('status');
 const audio = new AudioEngine();
 const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -35,7 +35,7 @@ awardMedals(save); awardTales(save); persist(); // pin + any migration awards
 const gearPower = (kind) => (GEAR.find(g => g.id === save.equipped[kind]) || { power: 1 }).power;
 const gFx = (kind) => gearFx(save.equipped[kind]);
 const deepMul = (sp) => gFx('rod') === 'deep' && sp.depth === 2 ? 1.25 : 1;
-const estValue = (sp) => expectedCatchValue(sp,fxMods(gFx('bait')).size || 0,deepMul(sp)); // price tag
+const estValue = (sp) => expectedCatchValue(sp,fxMods(gFx('bait')).size || 0,deepMul(sp));
 const DEPTH_Y = [302, 448, 590];
 const { max, min } = Math;
 const clamp = (v, a, b) => max(a, min(b, v));
@@ -240,7 +240,7 @@ function setSpot(i) {
  if (i === save.spot && save.unlocked[i]) { G.panel = null; return; }
  const r = unlockSpot(save, i);
  if (!r.ok) { toast(`${SPOTS[i].name} needs ${SPOTS[i].unlock} coins. Sell your catch and finish orders.`); return; }
- if (r.reason === 'unlocked') { toast(`${SPOTS[i].name} unlocked!`); audio.coin(); } // daily target stays pinned
+ if (r.reason === 'unlocked') { toast(`${SPOTS[i].name} unlocked!`); audio.coin(); }
  save.spot = i; G.mode = 'aim'; G.panel = null; G.holding = false; G.rings = []; G.inputLockT = 0.2;
  if (!save.stats.visited.includes(i)) save.stats.visited.push(i);
  checkMedals();
@@ -255,7 +255,7 @@ function focusLabel(a) { // spoken name, never a raw action id
   return g ? `${a.startsWith('buy') ? 'Buy' : 'Equip'} ${g.name}` : a; }
  return { play: 'Start fishing', continue: 'Keep fishing', golden: 'Golden Hour',
   'sell-all': 'Sell all fish', 'close-panel': 'Close panel', resume: 'Resume',
-  mute: save.muted ? 'Unmute' : 'Mute' }[a] || a[0].toUpperCase() + a.slice(1); // rail names speak capitalized
+  mute: save.muted ? 'Unmute' : 'Mute' }[a] || a[0].toUpperCase() + a.slice(1);
 }
 function doButton(action) {
  if (G.paused && action !== 'resume' && action !== 'mute') return;
@@ -381,7 +381,7 @@ function updateRings(dt) {
 }
 function update(dt) {
  G.time += dt * (reduced ? 0.12 : 1);
- const held = toastHeld(G.mode, G.panel, G.paused); // visible + queued toasts share one hold
+ const held = toastHeld(G.mode, G.panel, G.paused);
  if (G.toast && !held) { G.toast.t -= dt; if (G.toast.t <= 0) G.toast = null; }
  if (!held) G.toasts = ageToasts(G.toasts, dt);
  if (!G.toast && G.toasts.length && !held) {
@@ -476,7 +476,7 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('pointerdown', (e) => {
  if (e.button !== 0) return; // right/middle click never casts, buys or reels
  const p = toGame(e); G.mouse = p; G.focusVisible = false;
- if (G.mode === 'aim') G.aimPoint = { x: clamp(p.x, 380, 1110), y: clamp(p.y, 248, 622) }; // tap = aim
+ if (G.mode === 'aim') G.aimPoint = { x: clamp(p.x, 380, 1110), y: clamp(p.y, 248, 622) };
  const btn = (G.mode === 'bite' || G.mode === 'duel') ? null
   : [...G.buttons].reverse().find(b => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
  if (btn) { doButton(btn.action); return; }
@@ -484,7 +484,7 @@ canvas.addEventListener('pointerdown', (e) => {
  if (G.mode !== 'duel') primaryAction();
 });
 const dropHold = () => { G.keys = {}; G.ptrs.clear(); G.ptrHold = G.holding = false; audio.creak(0, false);
- if (G.mode === 'duel' || G.mode === 'bite') G.paused = true; }; // blur pauses the fight
+ if (G.mode === 'duel' || G.mode === 'bite') G.paused = true; };
 for (const ev of ['pointerup', 'pointercancel']) on(ev, (e) => { G.ptrs.delete(e.pointerId);
  G.ptrHold = G.ptrs.size > 0; G.holding = G.ptrHold || !!G.keys.Space; });
 on('blur', dropHold);
@@ -624,6 +624,9 @@ function frame(now) {
  const dt = min(0.05, (now - last) / 1000);
  last = now;
  update(dt);
+ const d = Math.min(2, window.devicePixelRatio || 1);
+ if (d !== DPR) { DPR = d; canvas.width = W * d; canvas.height = H * d; }
+ ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
  render(ctx, G);
  requestAnimationFrame(frame);
 }
